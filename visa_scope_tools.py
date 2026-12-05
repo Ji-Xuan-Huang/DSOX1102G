@@ -1,12 +1,17 @@
 import csv
-import math
 import queue
 import threading
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
-import pyvisa
-from pyvisa.highlevel import list_backends
+from scope_application import ScopeApplication
+from scope_service import (
+    AppliedScopeSettings,
+    ScopeMeasurements,
+    ScopeSettings,
+    ScopeStatus,
+    WaveformData,
+)
 
 
 class ScopeToolsApp:
@@ -20,9 +25,10 @@ class ScopeToolsApp:
         self.waveform = None
         self.live_waveform = False
         self.live_after_id = None
+        self.scope_application = ScopeApplication()
 
         try:
-            self.backends = list_backends()
+            self.backends = self.scope_application.list_backends()
         except Exception as error:
             messagebox.showerror("VISA Backend Error", str(error), parent=root)
             root.destroy()
@@ -334,16 +340,14 @@ class ScopeToolsApp:
         widget.configure(state="disabled")
 
     def _refresh_resources(self, _event=None):
-        manager = None
         try:
-            manager = pyvisa.ResourceManager(f"@{self.backend_var.get()}")
-            resources = manager.list_resources()
-            self.library_var.set(str(manager.visalib))
-            self.resource_combo["values"] = resources
-            self.resource_var.set(resources[0] if resources else "")
+            result = self.scope_application.list_resources(self.backend_var.get())
+            self.library_var.set(result.library)
+            self.resource_combo["values"] = result.resources
+            self.resource_var.set(result.resources[0] if result.resources else "")
             self.status_var.set(
-                f"Found {len(resources)} VISA resource(s)."
-                if resources
+                f"Found {len(result.resources)} VISA resource(s)."
+                if result.resources
                 else "No VISA instruments found."
             )
         except Exception as error:
@@ -352,79 +356,75 @@ class ScopeToolsApp:
             self.resource_var.set("")
             self.status_var.set("Could not list VISA resources.")
             messagebox.showerror("VISA Error", str(error), parent=self.root)
-        finally:
-            if manager is not None:
-                manager.close()
 
     def _read_status(self):
-        def operation(instrument):
-            channel_1_scale = instrument.query(":CHANnel1:SCALe?").strip()
-            channel_2_scale = instrument.query(":CHANnel2:SCALe?").strip()
-            timebase_scale = instrument.query(":TIMebase:SCALe?").strip()
-            error = instrument.query(":SYSTem:ERRor?").strip()
-            return (
-                f"Channel 1 scale: {channel_1_scale} V/div\n"
-                f"Channel 2 scale: {channel_2_scale} V/div\n"
-                f"Timebase scale: {timebase_scale} s/div\n"
-                f"Instrument error queue: {error}"
-            )
+        self._start_task(
+            "Reading instrument status",
+            self.scope_application.read_status,
+            self.status_text,
+            on_success=self._show_status,
+        )
 
-        self._start_task("Reading instrument status", operation, self.status_text)
+    def _show_status(self, status: ScopeStatus):
+        output = (
+            f"Channel 1 scale: {status.channel_1_scale} V/div\n"
+            f"Channel 2 scale: {status.channel_2_scale} V/div\n"
+            f"Timebase scale: {status.timebase_scale} s/div\n"
+            f"Instrument error queue: {status.instrument_error}"
+        )
+        self._set_output(self.status_text, output)
 
     def _read_measurements(self):
         channel = self.measurement_channel.get()
+        self._start_task(
+            "Measuring signal",
+            lambda backend, resource: self.scope_application.read_measurements(
+                backend,
+                resource,
+                channel,
+            ),
+            self.measurement_text,
+            on_success=lambda values: self._show_measurements(values, channel),
+        )
 
-        def operation(instrument):
-            source = f"CHANnel{channel}"
-            vpp = instrument.query(f":MEASure:VPP? {source}").strip()
-            frequency = instrument.query(f":MEASure:FREQuency? {source}").strip()
-            return (
-                f"Channel {channel}\n"
-                f"Vpp: {self._format_measurement(vpp, 'V')}\n"
-                f"Frequency: {self._format_measurement(frequency, 'Hz')}"
-            )
-
-        self._start_task("Measuring signal", operation, self.measurement_text)
-
-    @staticmethod
-    def _format_measurement(value, unit):
-        try:
-            numeric_value = float(value)
-        except ValueError:
-            return f"{value} {unit}"
-        if not math.isfinite(numeric_value) or abs(numeric_value) >= 1e36:
-            return "N/A (no valid measurement)"
-        return f"{value} {unit}"
+    def _show_measurements(self, values: ScopeMeasurements, channel: str):
+        vpp = self.scope_application.format_measurement(values.vpp, "V")
+        frequency = self.scope_application.format_measurement(
+            values.frequency,
+            "Hz",
+        )
+        output = (
+            f"Channel {channel}\n"
+            f"Vpp: {vpp}\n"
+            f"Frequency: {frequency}"
+        )
+        self._set_output(self.measurement_text, output)
 
     def _read_settings(self):
         channel = self.settings_channel.get()
-
-        def operation(instrument):
-            scale = instrument.query(f":CHANnel{channel}:SCALe?").strip()
-            timebase = instrument.query(":TIMebase:SCALe?").strip()
-            return scale, timebase
-
         self._start_task(
             "Reading settings",
-            operation,
+            lambda backend, resource: self.scope_application.read_settings(
+                backend,
+                resource,
+                channel,
+            ),
             on_success=lambda values: self._show_settings(values, channel),
         )
 
-    def _show_settings(self, values, channel):
-        scale, timebase = values
-        self.scale_var.set(scale)
-        self.timebase_var.set(timebase)
+    def _show_settings(self, settings: ScopeSettings, channel: str):
+        self.scale_var.set(settings.channel_scale)
+        self.timebase_var.set(settings.timebase_scale)
         self.status_var.set(f"Read settings for channel {channel}.")
 
     def _apply_settings(self):
         channel = self.settings_channel.get()
         try:
-            scale = float(self.scale_var.get())
-            timebase = float(self.timebase_var.get())
-            if not math.isfinite(scale) or scale <= 0:
-                raise ValueError("Channel scale must be a positive finite number.")
-            if not math.isfinite(timebase) or timebase <= 0:
-                raise ValueError("Timebase scale must be a positive finite number.")
+            change = self.scope_application.prepare_settings_change(
+                channel,
+                self.scale_var.get(),
+                self.timebase_var.get(),
+            )
         except ValueError as error:
             messagebox.showerror("Invalid Settings", str(error), parent=self.root)
             return
@@ -432,39 +432,42 @@ class ScopeToolsApp:
         if not messagebox.askyesno(
             "Confirm Instrument Changes",
             f"Apply these settings to the oscilloscope?\n\n"
-            f"Channel {channel} scale: {scale:g} V/div\n"
-            f"Timebase scale: {timebase:g} s/div",
+            f"Channel {change.channel} scale: {change.channel_scale:g} V/div\n"
+            f"Timebase scale: {change.timebase_scale:g} s/div",
             parent=self.root,
         ):
             return
 
-        def operation(instrument):
-            instrument.write(f":CHANnel{channel}:SCALe {scale:.12g}")
-            instrument.write(f":TIMebase:SCALe {timebase:.12g}")
-            actual_scale = instrument.query(f":CHANnel{channel}:SCALe?").strip()
-            actual_timebase = instrument.query(":TIMebase:SCALe?").strip()
-            error = instrument.query(":SYSTem:ERRor?").strip()
-            return actual_scale, actual_timebase, error
-
         self._start_task(
             "Applying settings",
-            operation,
-            on_success=lambda values: self._settings_applied(values, channel),
+            lambda backend, resource: self.scope_application.apply_settings(
+                backend,
+                resource,
+                change,
+            ),
+            on_success=lambda values: self._settings_applied(
+                values,
+                change.channel,
+            ),
         )
 
-    def _settings_applied(self, values, channel):
-        scale, timebase, error = values
-        self.scale_var.set(scale)
-        self.timebase_var.set(timebase)
+    def _settings_applied(
+        self,
+        result: AppliedScopeSettings,
+        channel: str,
+    ):
+        self.scale_var.set(result.settings.channel_scale)
+        self.timebase_var.set(result.settings.timebase_scale)
         self.status_var.set(f"Applied settings to channel {channel}.")
         try:
-            error_code = float(error.partition(",")[0].strip())
+            error_code = float(result.instrument_error.partition(",")[0].strip())
         except ValueError:
             error_code = None
         if error_code != 0:
             messagebox.showwarning(
                 "Instrument Error",
-                f"The instrument reported an error after applying settings:\n{error}",
+                "The instrument reported an error after applying settings:\n"
+                f"{result.instrument_error}",
                 parent=self.root,
             )
 
@@ -472,82 +475,26 @@ class ScopeToolsApp:
         selection = self.waveform_channel.get()
         channels = ("1", "2") if selection == "Both" else (selection,)
 
-        def operation(instrument):
-            previous_source = instrument.query(":WAVeform:SOURce?").strip()
-            previous_format = instrument.query(":WAVeform:FORMat?").strip()
-            try:
-                instrument.write(":WAVeform:FORMat BYTE")
-                timebase_scale = float(instrument.query(":TIMebase:SCALe?"))
-                time_position = float(instrument.query(":TIMebase:POSition?"))
-                channel_data = {}
-                for channel in channels:
-                    instrument.write(f":WAVeform:SOURce CHANnel{channel}")
-                    preamble = instrument.query_ascii_values(":WAVeform:PREamble?")
-                    if len(preamble) < 10:
-                        raise ValueError(
-                            f"Unexpected channel {channel} waveform preamble: "
-                            f"expected 10 fields, got {len(preamble)}."
-                        )
-
-                    points = instrument.query_binary_values(
-                        ":WAVeform:DATA?",
-                        datatype="B",
-                        container=list,
-                        header_fmt="ieee",
-                    )
-                    if not points:
-                        raise ValueError(
-                            f"The instrument returned no waveform points for channel {channel}."
-                        )
-
-                    channel_scale = float(
-                        instrument.query(f":CHANnel{channel}:SCALe?")
-                    )
-                    channel_offset = float(
-                        instrument.query(f":CHANnel{channel}:OFFSet?")
-                    )
-                    x_increment, x_origin, x_reference = preamble[4:7]
-                    y_increment, y_origin, y_reference = preamble[7:10]
-                    times = [
-                        (index - x_reference) * x_increment + x_origin
-                        for index in range(len(points))
-                    ]
-                    volts = [
-                        (value - y_reference) * y_increment + y_origin
-                        for value in points
-                    ]
-                    channel_data[channel] = {
-                        "times": times,
-                        "volts": volts,
-                        "scale": channel_scale,
-                        "offset": channel_offset,
-                    }
-
-                return {
-                    "channels": channel_data,
-                    "timebase_scale": timebase_scale,
-                    "time_position": time_position,
-                }
-            finally:
-                instrument.write(f":WAVeform:SOURce {previous_source}")
-                instrument.write(f":WAVeform:FORMat {previous_format}")
-
         label = "Updating live waveform" if self.live_waveform else "Fetching waveform data"
         self.waveform_info_var.set(f"{label} ...")
         self._start_task(
             label,
-            operation,
+            lambda backend, resource: self.scope_application.fetch_waveform(
+                backend,
+                resource,
+                channels,
+            ),
             on_success=self._waveform_received,
         )
 
-    def _waveform_received(self, result):
+    def _waveform_received(self, result: WaveformData):
         self.waveform = result
-        channels = result["channels"]
+        channels = result.channels
         channel_labels = ", ".join(
-            f"CH{channel} ({len(data['times'])} points, {data['scale']:g} V/div)"
+            f"CH{channel} ({len(data.times)} points, {data.scale:g} V/div)"
             for channel, data in channels.items()
         )
-        timebase_scale = result["timebase_scale"]
+        timebase_scale = result.timebase_scale
         self.waveform_info_var.set(
             f"{channel_labels}, {timebase_scale:g} s/div."
         )
@@ -609,7 +556,7 @@ class ScopeToolsApp:
             if self.waveform is not None:
                 channels = ", ".join(
                     f"CH{channel}"
-                    for channel in self.waveform["channels"]
+                    for channel in self.waveform.channels
                 )
                 self.waveform_info_var.set(
                     f"Stopped: {channels}."
@@ -626,9 +573,9 @@ class ScopeToolsApp:
         if self.waveform is None:
             return
 
-        channels = self.waveform["channels"]
-        timebase_scale = self.waveform["timebase_scale"]
-        time_position = self.waveform["time_position"]
+        channels = self.waveform.channels
+        timebase_scale = self.waveform.timebase_scale
+        time_position = self.waveform.time_position
         width = max(canvas.winfo_width(), 2)
         height = max(canvas.winfo_height(), 2)
         left, right, top, bottom = 86, width - 18, 24, height - 54
@@ -660,9 +607,9 @@ class ScopeToolsApp:
                 if label_x == right + 8 and len(channels) == 1:
                     continue
                 data = channels[channel]
-                voltage = data["offset"] + (
+                voltage = data.offset + (
                     4 - division
-                ) * data["scale"]
+                ) * data.scale
                 canvas.create_text(
                     label_x,
                     y,
@@ -676,20 +623,20 @@ class ScopeToolsApp:
             left, top, right, bottom, outline=palette["border"]
         )
         for channel, data in channels.items():
-            times = data["times"]
-            volts = data["volts"]
-            voltage_min = data["offset"] - 4 * data["scale"]
-            voltage_span = 8 * data["scale"]
+            times = data.times
+            volts = data.volts
+            voltage_min = data.offset - 4 * data.scale
+            voltage_span = 8 * data.scale
             stride = max(1, len(volts) // 5000)
             coordinates = []
             for index in range(0, len(volts), stride):
                 x = left + (times[index] - time_start) / time_span * (right - left)
-                y = top + (voltage_min + 8 * data["scale"] - volts[index]) / voltage_span * (bottom - top)
+                y = top + (voltage_min + 8 * data.scale - volts[index]) / voltage_span * (bottom - top)
                 coordinates.extend((x, y))
             if len(volts) > 1 and (len(volts) - 1) % stride:
                 index = len(volts) - 1
                 x = left + (times[index] - time_start) / time_span * (right - left)
-                y = top + (voltage_min + 8 * data["scale"] - volts[index]) / voltage_span * (bottom - top)
+                y = top + (voltage_min + 8 * data.scale - volts[index]) / voltage_span * (bottom - top)
                 coordinates.extend((x, y))
             if len(coordinates) >= 4:
                 canvas.create_line(
@@ -746,14 +693,14 @@ class ScopeToolsApp:
         try:
             with open(path, "w", newline="", encoding="utf-8") as csv_file:
                 writer = csv.writer(csv_file)
-                channels = self.waveform["channels"]
+                channels = self.waveform.channels
                 first_channel = next(iter(channels.values()))
                 headers = ["Time (s)"]
                 for channel in channels:
                     headers.append(f"Channel {channel} Voltage (V)")
                 writer.writerow(headers)
-                rows = [first_channel["times"]]
-                rows.extend(data["volts"] for data in channels.values())
+                rows = [first_channel.times]
+                rows.extend(data.volts for data in channels.values())
                 writer.writerows(zip(*rows))
         except OSError as error:
             messagebox.showerror("CSV Save Error", str(error), parent=self.root)
@@ -793,25 +740,12 @@ class ScopeToolsApp:
         ).start()
 
     def _run_task(self, backend, resource, label, operation, output_widget, on_success):
-        manager = None
-        instrument = None
         result = None
         error_message = None
         try:
-            manager = pyvisa.ResourceManager(f"@{backend}")
-            instrument = manager.open_resource(resource)
-            instrument.timeout = 10000
-            result = operation(instrument)
+            result = operation(backend, resource)
         except Exception as error:
             error_message = str(error)
-        finally:
-            for handle in (instrument, manager):
-                if handle is not None:
-                    try:
-                        handle.close()
-                    except Exception as error:
-                        if error_message is None:
-                            error_message = f"Failed to close VISA connection: {error}"
 
         self.results.put(
             (label, result, error_message, output_widget, on_success)

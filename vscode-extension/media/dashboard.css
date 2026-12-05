@@ -1,0 +1,613 @@
+:root {
+  color-scheme: light dark;
+  --surface: var(--vscode-sideBar-background, #252526);
+  --surface-raised: var(--vscode-editorWidget-background, #2d2d30);
+  --line: var(--vscode-panel-border, rgba(128, 128, 128, 0.3));
+  --muted: var(--vscode-descriptionForeground, #9da0a6);
+  --accent: var(--vscode-focusBorder, #4daafc);
+  --primary-bg: var(--vscode-button-background, #0e639c);
+  --primary-fg: var(--vscode-button-foreground, #fff);
+  --primary-hover: var(--vscode-button-hoverBackground, #1177bb);
+  --plot-background: var(--vscode-editor-background, #1e1e1e);
+  --plot-grid: color-mix(in srgb, var(--vscode-foreground, #ccc) 17%, transparent);
+  --plot-label: var(--vscode-descriptionForeground, #a4a4a4);
+  --warning: var(--vscode-editorWarning-foreground, #cca700);
+  --error: var(--vscode-errorForeground, #f48771);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  padding: 0 24px 24px;
+  color: var(--vscode-foreground);
+  background: var(--vscode-editor-background);
+  font-family: var(--vscode-font-family);
+  font-size: var(--vscode-font-size);
+}
+
+button,
+input,
+select {
+  font: inherit;
+}
+
+button:focus-visible,
+input:focus-visible,
+select:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.app-shell {
+  width: min(1120px, 100%);
+  min-height: calc(100vh - 24px);
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.topbar,
+.brand,
+.connection-heading,
+.section-heading,
+.connection-controls,
+.wave-controls,
+.settings-actions,
+.action-row,
+.statusbar,
+.plot-legend,
+.dialog-actions {
+  display: flex;
+  align-items: center;
+}
+
+.topbar {
+  justify-content: space-between;
+  gap: 20px;
+  padding: 22px 2px 20px;
+}
+
+.brand {
+  gap: 13px;
+}
+
+.brand-mark {
+  width: 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  color: #e4bf37;
+  background: var(--surface);
+  font-size: 21px;
+  font-weight: 700;
+}
+
+.eyebrow {
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+}
+
+h1,
+h2,
+p {
+  margin: 0;
+}
+
+h1 {
+  margin-top: 4px;
+  font-size: 20px;
+  font-weight: 600;
+}
+
+h2 {
+  margin-top: 5px;
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.model {
+  margin-left: 7px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.mode-badge,
+.connection-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+}
+
+.mode-dot,
+.state-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #d9a900;
+  box-shadow: 0 0 8px rgba(217, 169, 0, 0.55);
+}
+
+.connection-card,
+.detail-card,
+.metric-card,
+.settings-card,
+.plot-card {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.connection-card {
+  padding: 16px 18px 12px;
+}
+
+.connection-heading {
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.connection-state {
+  color: var(--vscode-foreground);
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+.connection-state .state-dot {
+  background: #4caf74;
+  box-shadow: 0 0 8px rgba(76, 175, 116, 0.45);
+}
+
+.connection-controls {
+  gap: 12px;
+}
+
+.field,
+.compact-field {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.resource-field {
+  flex: 1;
+}
+
+.field small {
+  color: var(--muted);
+  font-size: 10px;
+}
+
+input,
+select {
+  min-height: 31px;
+  border: 1px solid var(--vscode-input-border, var(--line));
+  border-radius: 5px;
+  padding: 5px 9px;
+  color: var(--vscode-input-foreground, var(--vscode-foreground));
+  background: var(--vscode-input-background, var(--surface-raised));
+}
+
+select {
+  cursor: pointer;
+}
+
+input:disabled,
+select:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.demo-notice {
+  margin-top: 11px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.tabs {
+  display: flex;
+  gap: 4px;
+  margin-top: 20px;
+  border-bottom: 1px solid var(--line);
+  overflow-x: auto;
+}
+
+.tab {
+  position: relative;
+  border: 0;
+  border-radius: 5px 5px 0 0;
+  padding: 10px 14px;
+  color: var(--muted);
+  background: transparent;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.tab:hover {
+  color: var(--vscode-foreground);
+  background: color-mix(in srgb, var(--surface) 70%, transparent);
+}
+
+.tab.active {
+  color: var(--vscode-foreground);
+  background: var(--surface);
+}
+
+.tab.active::after {
+  position: absolute;
+  right: 8px;
+  bottom: -1px;
+  left: 8px;
+  height: 2px;
+  background: var(--accent);
+  content: "";
+}
+
+.tab-panel {
+  flex: 1;
+  padding: 22px 2px 30px;
+}
+
+.tab-panel[hidden] {
+  display: none;
+}
+
+.section-heading {
+  justify-content: space-between;
+  gap: 15px;
+  margin-bottom: 16px;
+}
+
+.button {
+  min-height: 32px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  padding: 6px 12px;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+  transition: background 120ms ease, border-color 120ms ease;
+}
+
+.button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.button.primary {
+  color: var(--primary-fg);
+  background: var(--primary-bg);
+}
+
+.button.primary:hover:not(:disabled) {
+  background: var(--primary-hover);
+}
+
+.button.secondary {
+  border-color: var(--line);
+  color: var(--vscode-foreground);
+  background: var(--surface-raised);
+}
+
+.button.secondary:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+.status-grid,
+.measurement-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.measurement-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.metric-card {
+  min-height: 128px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 17px 19px;
+}
+
+.metric-label {
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+}
+
+.metric-card strong {
+  margin-top: 12px;
+  overflow-wrap: anywhere;
+  font-size: clamp(22px, 3vw, 30px);
+  font-weight: 600;
+  line-height: 1.15;
+}
+
+.metric-unit {
+  margin-top: 5px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.accent-yellow {
+  border-top: 2px solid #d9a900;
+}
+
+.accent-blue {
+  border-top: 2px solid #31a7d8;
+}
+
+.detail-card {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr);
+  gap: 10px 14px;
+  margin-top: 13px;
+  padding: 16px 18px;
+}
+
+.detail-label {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.detail-value {
+  overflow-wrap: anywhere;
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-size: 12px;
+}
+
+.detail-divider {
+  grid-column: 1 / -1;
+  height: 1px;
+  margin: 3px 0;
+  background: var(--line);
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.error-text {
+  color: var(--error);
+}
+
+.compact-field {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+
+.compact-field select {
+  min-width: 86px;
+}
+
+.action-row {
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.action-row .muted {
+  font-size: 11px;
+}
+
+.settings-card {
+  display: grid;
+  grid-template-columns: minmax(130px, 0.7fr) minmax(180px, 1fr) minmax(180px, 1fr);
+  gap: 16px;
+  padding: 20px;
+}
+
+.settings-actions {
+  grid-column: 1 / -1;
+  gap: 9px;
+  padding-top: 2px;
+}
+
+.warning-note {
+  grid-column: 1 / -1;
+  color: var(--warning);
+  font-size: 11px;
+}
+
+.warning-note span {
+  display: inline-grid;
+  width: 15px;
+  height: 15px;
+  place-items: center;
+  margin-right: 5px;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.wave-controls {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.plot-card {
+  padding: 12px;
+}
+
+#waveform-canvas {
+  width: 100%;
+  height: min(48vh, 390px);
+  min-height: 260px;
+  display: block;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--plot-background);
+}
+
+.plot-legend {
+  flex-wrap: wrap;
+  gap: 15px;
+  padding: 11px 3px 1px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.plot-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.legend-dot {
+  width: 8px;
+  height: 8px;
+  display: inline-block;
+  border-radius: 50%;
+}
+
+.legend-dot.ch1 {
+  background: #d9a900;
+}
+
+.legend-dot.ch2 {
+  background: #31a7d8;
+}
+
+.statusbar {
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: auto;
+  padding: 10px 2px 0;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.toast {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 3;
+  max-width: min(440px, calc(100vw - 48px));
+  padding: 11px 14px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  color: var(--vscode-foreground);
+  background: var(--surface-raised);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+  font-size: 12px;
+}
+
+.toast.error {
+  border-color: var(--error);
+}
+
+dialog {
+  width: min(420px, calc(100vw - 36px));
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 0;
+  color: var(--vscode-foreground);
+  background: var(--vscode-editorWidget-background, var(--surface));
+}
+
+dialog::backdrop {
+  background: rgba(0, 0, 0, 0.42);
+}
+
+.confirm-content {
+  padding: 22px;
+}
+
+.confirm-content h2 {
+  margin: 8px 0;
+}
+
+.confirm-content p {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.dialog-actions {
+  justify-content: flex-end;
+  gap: 9px;
+  margin-top: 22px;
+}
+
+@media (max-width: 720px) {
+  body {
+    padding-right: 14px;
+    padding-left: 14px;
+  }
+
+  .topbar {
+    align-items: flex-start;
+  }
+
+  .mode-badge {
+    padding: 6px 8px;
+    font-size: 9px;
+  }
+
+  .connection-controls {
+    align-items: stretch;
+    flex-wrap: wrap;
+  }
+
+  .resource-field {
+    flex-basis: calc(100% - 104px);
+  }
+
+  .status-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .metric-card {
+    min-height: 104px;
+  }
+
+  .settings-card {
+    grid-template-columns: 1fr;
+  }
+
+  .settings-actions,
+  .warning-note {
+    grid-column: 1;
+    flex-wrap: wrap;
+  }
+
+  .wave-controls {
+    justify-content: flex-start;
+  }
+
+  .section-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .detail-card {
+    grid-template-columns: 110px minmax(0, 1fr);
+  }
+}

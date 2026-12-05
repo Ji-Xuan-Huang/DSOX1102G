@@ -1,3 +1,5 @@
 .venv/
 __pycache__/
 *.py[cod]
+vscode-extension/node_modules/
+vscode-extension/dist/
