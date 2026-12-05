@@ -3,6 +3,7 @@ export type Channel = "1" | "2";
 export interface ScopeResource {
   address: string;
   label: string;
+  library?: string;
 }
 
 export interface ScopeStatus {
@@ -43,16 +44,32 @@ export interface WaveformData {
 
 export interface ScopeBackend {
   readonly label: string;
+  readonly mode: "demo" | "visa";
 
-  listResources(): Promise<ScopeResource[]>;
-  readStatus(resource: string): Promise<ScopeStatus>;
-  readMeasurements(resource: string, channel: Channel): Promise<ScopeMeasurements>;
-  readSettings(resource: string, channel: Channel): Promise<ScopeSettings>;
+  listBackends(): Promise<string[]>;
+  listResources(backend: string): Promise<ScopeResource[]>;
+  readStatus(backend: string, resource: string): Promise<ScopeStatus>;
+  readMeasurements(
+    backend: string,
+    resource: string,
+    channel: Channel,
+  ): Promise<ScopeMeasurements>;
+  readSettings(
+    backend: string,
+    resource: string,
+    channel: Channel,
+  ): Promise<ScopeSettings>;
   applySettings(
+    backend: string,
     resource: string,
     channel: Channel,
     channelScale: number,
     timebaseScale: number,
   ): Promise<AppliedSettings>;
-  fetchWaveform(resource: string, channels: Channel[]): Promise<WaveformData>;
+  fetchWaveform(
+    backend: string,
+    resource: string,
+    channels: Channel[],
+  ): Promise<WaveformData>;
+  dispose(): void;
 }

@@ -1,7 +1,10 @@
 import { randomBytes } from "node:crypto";
 import { Buffer } from "node:buffer";
+import { existsSync } from "node:fs";
+import { dirname, isAbsolute, resolve } from "node:path";
 import * as vscode from "vscode";
 import { DemoScopeBackend } from "./demoBackend";
+import { PythonScopeBackend } from "./pythonScopeBackend";
 import type {
   AppliedSettings,
   Channel,
@@ -16,8 +19,15 @@ const dashboardCommand = "dsox1102g.openDashboard";
 
 export function activate(context: vscode.ExtensionContext): void {
   context.subscriptions.push(
-    vscode.commands.registerCommand(dashboardCommand, () => {
-      openDashboard(context, new DemoScopeBackend());
+    vscode.commands.registerCommand(dashboardCommand, async () => {
+      try {
+        openDashboard(context, createBackend(context));
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        await vscode.window.showErrorMessage(
+          `Could not open DSOX1102G dashboard: ${message}`,
+        );
+      }
     }),
   );
 }
@@ -49,7 +59,10 @@ function openDashboard(
     panelSubscriptions,
   );
   panel.onDidDispose(
-    () => panelSubscriptions.forEach((subscription) => subscription.dispose()),
+    () => {
+      backend.dispose();
+      panelSubscriptions.forEach((subscription) => subscription.dispose());
+    },
     undefined,
     panelSubscriptions,
   );
@@ -58,6 +71,68 @@ function openDashboard(
     context.extensionUri,
   );
   context.subscriptions.push(panel);
+}
+
+function createBackend(context: vscode.ExtensionContext): ScopeBackend {
+  const configuration = vscode.workspace.getConfiguration("dsox1102g");
+  const mode = configuration.get<"demo" | "visa">("connectionMode", "visa");
+  if (mode === "demo") {
+    return new DemoScopeBackend();
+  }
+
+  const workspacePath =
+    vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ??
+    context.extensionUri.fsPath;
+  const pythonSetting = configuration.get<string>(
+    "pythonPath",
+    "${workspaceFolder}/../.venv/Scripts/python.exe",
+  );
+  const bridgeSetting = configuration.get<string>(
+    "bridgePath",
+    "${extensionPath}/python/scope_bridge.py",
+  );
+  const pythonPath = resolveConfiguredPath(
+    pythonSetting,
+    workspacePath,
+    context.extensionUri.fsPath,
+  );
+  const bridgePath = resolveConfiguredPath(
+    bridgeSetting,
+    workspacePath,
+    context.extensionUri.fsPath,
+  );
+  if (!existsSync(bridgePath)) {
+    throw new Error(
+      `Python bridge was not found at '${bridgePath}'. ` +
+        "Set dsox1102g.bridgePath to scope_bridge.py.",
+    );
+  }
+
+  const output = vscode.window.createOutputChannel("DSOX1102G Python Bridge");
+  context.subscriptions.push(output);
+  return new PythonScopeBackend(
+    pythonPath,
+    bridgePath,
+    dirname(bridgePath),
+    output,
+  );
+}
+
+function resolveConfiguredPath(
+  configuredPath: string,
+  workspacePath: string,
+  extensionPath: string,
+): string {
+  const expanded = configuredPath
+    .replaceAll("${workspaceFolder}", workspacePath)
+    .replaceAll("${extensionPath}", extensionPath);
+  if (isAbsolute(expanded)) {
+    return expanded;
+  }
+  if (expanded.includes("/") || expanded.includes("\\")) {
+    return resolve(workspacePath, expanded);
+  }
+  return expanded;
 }
 
 async function handleDashboardRequest(
@@ -94,24 +169,32 @@ async function executeCommand(
     case "initialize":
       return {
         backendLabel: backend.label,
-        mode: "demo",
+        mode: backend.mode,
       };
+    case "listBackends":
+      return backend.listBackends();
     case "listResources":
-      return backend.listResources();
+      return backend.listResources(readString(payload, "backend"));
     case "readStatus":
-      return backend.readStatus(readString(payload, "resource"));
+      return backend.readStatus(
+        readString(payload, "backend"),
+        readString(payload, "resource"),
+      );
     case "readMeasurements":
       return backend.readMeasurements(
+        readString(payload, "backend"),
         readString(payload, "resource"),
         readChannel(payload, "channel"),
       );
     case "readSettings":
       return backend.readSettings(
+        readString(payload, "backend"),
         readString(payload, "resource"),
         readChannel(payload, "channel"),
       );
     case "applySettings":
       return backend.applySettings(
+        readString(payload, "backend"),
         readString(payload, "resource"),
         readChannel(payload, "channel"),
         readPositiveNumber(payload, "channelScale"),
@@ -119,6 +202,7 @@ async function executeCommand(
       );
     case "fetchWaveform":
       return backend.fetchWaveform(
+        readString(payload, "backend"),
         readString(payload, "resource"),
         readChannels(payload, "channels"),
       );
@@ -337,13 +421,13 @@ function getDashboardHtml(
           <div class="eyebrow">INSTRUMENT SESSION</div>
           <h2>Connection</h2>
         </div>
-        <span class="connection-state"><span class="state-dot"></span>Demo ready</span>
+        <span id="connection-status" class="connection-state"><span class="state-dot"></span>Connecting…</span>
       </div>
       <div class="connection-controls">
         <label class="field">
           <span>Backend</span>
-          <select id="backend-select" disabled>
-            <option>Demo (simulated)</option>
+          <select id="backend-select">
+            <option value="">Loading…</option>
           </select>
         </label>
         <label class="field resource-field">
@@ -352,7 +436,7 @@ function getDashboardHtml(
         </label>
         <button id="refresh-resources" class="button secondary">Refresh</button>
       </div>
-      <p class="demo-notice">Preview mode uses simulated data only. It does not communicate with a physical oscilloscope.</p>
+      <p id="connection-notice" class="demo-notice">Loading instrument backend…</p>
     </section>
 
     <nav class="tabs" role="tablist" aria-label="Scope dashboard sections">
@@ -388,7 +472,7 @@ function getDashboardHtml(
         <article class="metric-card accent-yellow"><span class="metric-label">PEAK-TO-PEAK</span><strong id="measurement-vpp">—</strong><span class="metric-unit">V</span></article>
         <article class="metric-card accent-blue"><span class="metric-label">FREQUENCY</span><strong id="measurement-frequency">—</strong><span class="metric-unit">Hz</span></article>
       </div>
-      <div class="action-row"><button id="read-measurements" class="button primary">Measure Vpp and frequency</button><span id="measurement-hint" class="muted">Values are simulated in preview mode.</span></div>
+      <div class="action-row"><button id="read-measurements" class="button primary">Measure Vpp and frequency</button><span id="measurement-hint" class="muted">Select a backend and instrument to begin.</span></div>
     </section>
 
     <section id="panel-settings" class="tab-panel" role="tabpanel" hidden>
@@ -401,7 +485,7 @@ function getDashboardHtml(
           <button id="read-settings" class="button secondary">Read current settings</button>
           <button id="apply-settings" class="button primary">Apply settings</button>
         </div>
-        <p class="warning-note"><span aria-hidden="true">!</span> Applying settings changes the instrument. Preview mode only changes simulated values.</p>
+        <p id="settings-warning" class="warning-note"><span aria-hidden="true">!</span> Applying settings changes the selected instrument.</p>
       </div>
     </section>
 

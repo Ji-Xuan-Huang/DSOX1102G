@@ -12,6 +12,8 @@ import type {
 
 export class DemoScopeBackend implements ScopeBackend {
   readonly label = "Demo (simulated)";
+  readonly mode = "demo" as const;
+  private readonly backend = "demo";
 
   private readonly resource: ScopeResource = {
     address: "DEMO::DSOX1102G::INSTR",
@@ -25,11 +27,17 @@ export class DemoScopeBackend implements ScopeBackend {
 
   private timebaseScale = 0.0001;
 
-  async listResources(): Promise<ScopeResource[]> {
+  async listBackends(): Promise<string[]> {
+    return [this.backend];
+  }
+
+  async listResources(backend: string): Promise<ScopeResource[]> {
+    this.assertBackend(backend);
     return [this.resource];
   }
 
-  async readStatus(resource: string): Promise<ScopeStatus> {
+  async readStatus(backend: string, resource: string): Promise<ScopeStatus> {
+    this.assertBackend(backend);
     this.assertResource(resource);
     return {
       instrumentId: "KEYSIGHT TECHNOLOGIES,DSOX1102G,DEMO,1.0",
@@ -41,9 +49,11 @@ export class DemoScopeBackend implements ScopeBackend {
   }
 
   async readMeasurements(
+    backend: string,
     resource: string,
     channel: Channel,
   ): Promise<ScopeMeasurements> {
+    this.assertBackend(backend);
     this.assertResource(resource);
     this.assertChannel(channel);
     return {
@@ -52,7 +62,12 @@ export class DemoScopeBackend implements ScopeBackend {
     };
   }
 
-  async readSettings(resource: string, channel: Channel): Promise<ScopeSettings> {
+  async readSettings(
+    backend: string,
+    resource: string,
+    channel: Channel,
+  ): Promise<ScopeSettings> {
+    this.assertBackend(backend);
     this.assertResource(resource);
     this.assertChannel(channel);
     return {
@@ -62,11 +77,13 @@ export class DemoScopeBackend implements ScopeBackend {
   }
 
   async applySettings(
+    backend: string,
     resource: string,
     channel: Channel,
     channelScale: number,
     timebaseScale: number,
   ): Promise<AppliedSettings> {
+    this.assertBackend(backend);
     this.assertResource(resource);
     this.assertChannel(channel);
     if (!Number.isFinite(channelScale) || channelScale <= 0) {
@@ -88,9 +105,11 @@ export class DemoScopeBackend implements ScopeBackend {
   }
 
   async fetchWaveform(
+    backend: string,
     resource: string,
     channels: Channel[],
   ): Promise<WaveformData> {
+    this.assertBackend(backend);
     this.assertResource(resource);
     if (!channels.length) {
       throw new Error("At least one waveform channel must be selected.");
@@ -126,6 +145,14 @@ export class DemoScopeBackend implements ScopeBackend {
       timebaseScale: this.timebaseScale,
       timePosition,
     };
+  }
+
+  dispose(): void {}
+
+  private assertBackend(backend: string): void {
+    if (backend !== this.backend) {
+      throw new Error("The selected demo backend is not available.");
+    }
   }
 
   private assertResource(resource: string): void {

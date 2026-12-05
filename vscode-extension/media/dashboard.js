@@ -3,6 +3,8 @@
   const pendingRequests = new Map();
   const state = {
     resource: "",
+    backend: "",
+    mode: "visa",
     busy: false,
     waveform: null,
     liveTimer: null,
@@ -13,6 +15,7 @@
   const byId = (id) => document.getElementById(id);
   const statusMessage = byId("status-message");
   const toast = byId("toast");
+  const backendSelect = byId("backend-select");
   const resourceSelect = byId("resource-select");
   const waveformCanvas = byId("waveform-canvas");
 
@@ -64,8 +67,12 @@
     return resourceSelect.value;
   }
 
+  function dataOrigin() {
+    return state.mode === "demo" ? "simulated data" : "instrument";
+  }
+
   function updateControls() {
-    const disabled = state.busy || !selectedResource();
+    const disabled = state.busy || !selectedResource() || !state.backend;
     [
       "read-status",
       "read-measurements",
@@ -90,6 +97,7 @@
     ].forEach((id) => {
       byId(id).disabled = state.busy;
     });
+    backendSelect.disabled = state.busy || backendSelect.options.length === 0;
   }
 
   async function runAction(label, operation) {
@@ -133,6 +141,14 @@
     return numericValue.toPrecision(3).replace(/\.?0+e/, "e");
   }
 
+  function normalizeScale(value, label) {
+    const numericValue = Number(value);
+    if (!Number.isFinite(numericValue) || numericValue <= 0) {
+      throw new Error(`Instrument returned an invalid ${label}.`);
+    }
+    return String(numericValue);
+  }
+
   async function refreshResources() {
     if (state.busy) {
       return;
@@ -141,7 +157,12 @@
     updateControls();
     setStatus("Refreshing instrument resources…");
     try {
-      const resources = await request("listResources");
+      if (!state.backend) {
+        throw new Error("No VISA backend is available.");
+      }
+      const resources = await request("listResources", {
+        backend: state.backend,
+      });
       resourceSelect.replaceChildren();
       for (const resource of resources) {
         const option = document.createElement("option");
@@ -150,15 +171,16 @@
         resourceSelect.append(option);
       }
       state.resource = resourceSelect.value;
+      const selectedLabel = backendSelect.selectedOptions[0]?.textContent ?? state.backend;
       setStatus(
         state.resource
-          ? `Demo instrument ready · ${resourceSelect.value}`
+          ? `${selectedLabel} ready · ${resourceSelect.value}`
           : "No instrument resources found",
       );
       showToast(
         state.resource
-          ? "Loaded simulated instrument resource."
-          : "No demo resources are available.",
+          ? `Loaded ${dataOrigin()} resource.`
+          : "No instrument resources are available.",
         !state.resource,
       );
     } catch (error) {
@@ -172,8 +194,9 @@
   }
 
   async function readStatus() {
+    const backend = state.backend;
     const result = await runAction("Reading status", () =>
-      request("readStatus", { resource: selectedResource() }),
+      request("readStatus", { backend, resource: selectedResource() }),
     );
     if (!result) {
       return;
@@ -188,13 +211,15 @@
       "error-text",
       !result.instrumentError.startsWith("0,"),
     );
-    setStatus("Status read · simulated data");
+    setStatus(`Status read · ${dataOrigin()}`);
   }
 
   async function readMeasurements() {
     const channel = byId("measurement-channel").value;
+    const backend = state.backend;
     const result = await runAction("Measuring signal", () =>
       request("readMeasurements", {
+        backend,
         resource: selectedResource(),
         channel,
       }),
@@ -208,14 +233,16 @@
       "Hz",
     );
     byId("measurement-hint").textContent =
-      `CH${channel} · simulated instrument reading`;
-    setStatus("Measurements complete · simulated data");
+      `CH${channel} · ${dataOrigin()}`;
+    setStatus(`Measurements complete · ${dataOrigin()}`);
   }
 
   async function readSettings() {
     const channel = byId("settings-channel").value;
+    const backend = state.backend;
     const result = await runAction("Reading settings", () =>
       request("readSettings", {
+        backend,
         resource: selectedResource(),
         channel,
       }),
@@ -223,9 +250,11 @@
     if (!result) {
       return;
     }
-    byId("channel-scale").value = result.channelScale;
-    byId("timebase-scale").value = result.timebaseScale;
-    setStatus(`Settings read · CH${channel} · simulated data`);
+    const channelScale = normalizeScale(result.channelScale, "channel scale");
+    const timebaseScale = normalizeScale(result.timebaseScale, "timebase scale");
+    byId("channel-scale").value = channelScale;
+    byId("timebase-scale").value = timebaseScale;
+    setStatus(`Settings read · CH${channel} · ${dataOrigin()}`);
   }
 
   function prepareSettingsChange() {
@@ -270,8 +299,10 @@
       setStatus("Settings change cancelled");
       return;
     }
+    const backend = state.backend;
     const result = await runAction("Applying settings", () =>
       request("applySettings", {
+        backend,
         resource: selectedResource(),
         ...change,
       }),
@@ -279,9 +310,17 @@
     if (!result) {
       return;
     }
-    byId("channel-scale").value = result.settings.channelScale;
-    byId("timebase-scale").value = result.settings.timebaseScale;
-    setStatus(`Settings applied · CH${change.channel} · simulated data`);
+    const channelScale = normalizeScale(
+      result.settings.channelScale,
+      "channel scale",
+    );
+    const timebaseScale = normalizeScale(
+      result.settings.timebaseScale,
+      "timebase scale",
+    );
+    byId("channel-scale").value = channelScale;
+    byId("timebase-scale").value = timebaseScale;
+    setStatus(`Settings applied · CH${change.channel} · ${dataOrigin()}`);
     if (!result.instrumentError.startsWith("0,")) {
       showToast(`Instrument reported: ${result.instrumentError}`, true);
     }
@@ -297,10 +336,12 @@
       return;
     }
     state.liveRequestActive = true;
+    const backend = state.backend;
     const result = await runAction(
       fromLiveUpdate ? "Updating live waveform" : "Fetching waveform",
       () =>
         request("fetchWaveform", {
+          backend,
           resource: selectedResource(),
           channels: selectedWaveformChannels(),
         }),
@@ -318,12 +359,12 @@
       .map((channel) => `CH${channel}`)
       .join(", ");
     byId("waveform-info").textContent =
-      `${channelNames} · ${result.timebaseScale} s/div · simulated data`;
+      `${channelNames} · ${result.timebaseScale} s/div · ${dataOrigin()}`;
     byId("save-waveform").disabled = false;
     setStatus(
       fromLiveUpdate
-        ? "Live waveform updated · simulated data"
-        : "Waveform captured · simulated data",
+        ? `Live waveform updated · ${dataOrigin()}`
+        : `Waveform captured · ${dataOrigin()}`,
     );
   }
 
@@ -541,6 +582,11 @@
     state.resource = resourceSelect.value;
     updateControls();
   });
+  backendSelect.addEventListener("change", () => {
+    state.backend = backendSelect.value;
+    state.resource = "";
+    refreshResources();
+  });
   window.addEventListener("resize", drawWaveform);
   window.addEventListener("beforeunload", () => {
     if (state.liveTimer !== null) {
@@ -551,8 +597,34 @@
   async function initialize() {
     try {
       const info = await request("initialize");
-      byId("mode-label").textContent = info.backendLabel.toUpperCase();
-      setStatus("Ready · simulated demo");
+      state.mode = info.mode;
+      byId("mode-label").textContent = info.mode === "demo"
+        ? "DEMO (SIMULATED)"
+        : "PHYSICAL · VISA";
+      byId("connection-notice").textContent = info.mode === "demo"
+        ? "Preview mode uses simulated data only. It does not communicate with a physical oscilloscope."
+        : "Connected through local Python and PyVISA. Settings changes will affect the selected physical instrument.";
+      byId("settings-warning").lastChild.textContent = info.mode === "demo"
+        ? " Applying settings changes simulated values only."
+        : " Applying settings sends commands to the physical oscilloscope.";
+      byId("connection-status").lastChild.textContent = info.mode === "demo"
+        ? "Demo ready"
+        : "VISA backend ready";
+      setStatus(info.mode === "demo" ? "Ready · simulated demo" : "Connecting to local PyVISA…");
+      const backends = await request("listBackends");
+      if (!Array.isArray(backends) || backends.length === 0) {
+        throw new Error("No backends are available. Check the Python Bridge output and VISA installation.");
+      }
+      backendSelect.replaceChildren();
+      for (const backend of backends) {
+        const option = document.createElement("option");
+        option.value = backend;
+        option.textContent = state.mode === "demo"
+          ? "Demo (simulated)"
+          : backend;
+        backendSelect.append(option);
+      }
+      state.backend = backendSelect.value;
       await refreshResources();
     } catch (error) {
       updateControls();

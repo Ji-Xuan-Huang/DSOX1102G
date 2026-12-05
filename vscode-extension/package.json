@@ -21,10 +21,34 @@
         "command": "dsox1102g.openDashboard",
         "title": "DSOX1102G: Open Scope Dashboard"
       }
-    ]
+    ],
+    "configuration": {
+      "title": "DSOX1102G Scope Tools",
+      "properties": {
+        "dsox1102g.connectionMode": {
+          "type": "string",
+          "enum": [
+            "visa",
+            "demo"
+          ],
+          "default": "visa",
+          "description": "Use a local Python/PyVISA process for physical hardware, or simulated demo data."
+        },
+        "dsox1102g.pythonPath": {
+          "type": "string",
+          "default": "${workspaceFolder}/../.venv/Scripts/python.exe",
+          "description": "Python executable used by the VISA bridge. The default assumes the repository .venv next to vscode-extension."
+        },
+        "dsox1102g.bridgePath": {
+          "type": "string",
+          "default": "${extensionPath}/python/scope_bridge.py",
+          "description": "Path to scope_bridge.py. The Extension bundles this bridge and the shared Python layers."
+        }
+      }
+    }
   },
   "scripts": {
-    "compile": "tsc -p .",
+    "compile": "tsc -p . && node ./scripts/copy-python.mjs",
     "watch": "tsc -watch -p .",
     "vscode:prepublish": "npm run compile"
   },
