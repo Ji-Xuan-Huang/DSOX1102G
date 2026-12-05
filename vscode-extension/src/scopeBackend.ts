@@ -1,4 +1,5 @@
 export type Channel = "1" | "2";
+export type BridgeRuntime = "demo" | "bundled-exe" | "development-python";
 
 export interface ScopeResource {
   address: string;
@@ -45,6 +46,7 @@ export interface WaveformData {
 export interface ScopeBackend {
   readonly label: string;
   readonly mode: "demo" | "visa";
+  readonly bridgeRuntime: BridgeRuntime;
 
   listBackends(): Promise<string[]>;
   listResources(backend: string): Promise<ScopeResource[]>;

@@ -2,6 +2,10 @@
 src/**
 scripts/**
 node_modules/**
+python/**
+dist/python-bridge/**
+dist/pyinstaller-work/**
+dist/pyinstaller-spec/**
 tsconfig.json
 **/*.map
 **/*.ts

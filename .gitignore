@@ -4,3 +4,6 @@ __pycache__/
 vscode-extension/node_modules/
 vscode-extension/dist/
 vscode-extension/python/
+/build/
+vscode-extension/bin/
+vscode-extension/*.vsix

@@ -2,7 +2,7 @@
   "name": "dsox1102g-scope-tools",
   "displayName": "DSOX1102G Scope Tools",
   "description": "A VS Code dashboard for the DSOX1102G oscilloscope.",
-  "version": "0.1.0",
+  "version": "0.1.3",
   "publisher": "local",
   "engines": {
     "vscode": "^1.90.0"
@@ -15,6 +15,9 @@
     "Other"
   ],
   "main": "./dist/extension.js",
+  "activationEvents": [
+    "onView:dsox1102g.scopeView"
+  ],
   "contributes": {
     "commands": [
       {
@@ -22,6 +25,24 @@
         "title": "DSOX1102G: Open Scope Dashboard"
       }
     ],
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "dsox1102g",
+          "title": "DSOX1102G",
+          "icon": "./media/scope-icon.svg"
+        }
+      ]
+    },
+    "views": {
+      "dsox1102g": [
+        {
+          "id": "dsox1102g.scopeView",
+          "name": "Scope Tools",
+          "type": "webview"
+        }
+      ]
+    },
     "configuration": {
       "title": "DSOX1102G Scope Tools",
       "properties": {
@@ -32,17 +53,17 @@
             "demo"
           ],
           "default": "visa",
-          "description": "Use a local Python/PyVISA process for physical hardware, or simulated demo data."
+          "description": "Use the physical instrument through the packaged VISA bridge, or use simulated demo data."
         },
         "dsox1102g.pythonPath": {
           "type": "string",
           "default": "${workspaceFolder}/../.venv/Scripts/python.exe",
-          "description": "Python executable used by the VISA bridge. The default assumes the repository .venv next to vscode-extension."
+          "description": "Python executable used only by the Extension Development Host when the packaged bridge executable is unavailable."
         },
         "dsox1102g.bridgePath": {
           "type": "string",
           "default": "${extensionPath}/python/scope_bridge.py",
-          "description": "Path to scope_bridge.py. The Extension bundles this bridge and the shared Python layers."
+          "description": "Python source bridge path used only for Extension development."
         }
       }
     }
@@ -50,11 +71,13 @@
   "scripts": {
     "compile": "tsc -p . && node ./scripts/copy-python.mjs",
     "watch": "tsc -watch -p .",
+    "package:vsix": "node ./scripts/build-bridge.mjs && vsce package --target win32-x64",
     "vscode:prepublish": "npm run compile"
   },
   "devDependencies": {
     "@types/node": "^20.12.12",
     "@types/vscode": "^1.90.0",
+    "@vscode/vsce": "^4.1.1",
     "typescript": "^5.4.5"
   }
 }

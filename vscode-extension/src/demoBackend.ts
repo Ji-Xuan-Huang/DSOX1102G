@@ -13,6 +13,7 @@ import type {
 export class DemoScopeBackend implements ScopeBackend {
   readonly label = "Demo (simulated)";
   readonly mode = "demo" as const;
+  readonly bridgeRuntime = "demo" as const;
   private readonly backend = "demo";
 
   private readonly resource: ScopeResource = {

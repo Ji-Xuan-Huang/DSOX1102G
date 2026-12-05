@@ -37,16 +37,17 @@ export class PythonScopeBackend implements ScopeBackend {
   private disposed = false;
 
   constructor(
-    private readonly pythonPath: string,
-    private readonly bridgePath: string,
+    private readonly commandPath: string,
+    private readonly commandArgs: string[],
     private readonly workingDirectory: string,
+    readonly bridgeRuntime: "bundled-exe" | "development-python",
     private readonly output: OutputChannel,
   ) {}
 
   async listBackends(): Promise<string[]> {
     const data = await this.request("list_backends");
     if (!Array.isArray(data) || !data.every((item) => typeof item === "string")) {
-      throw new Error("Python bridge returned an invalid backend list.");
+      throw new Error("VISA bridge returned an invalid backend list.");
     }
     return data;
   }
@@ -58,7 +59,7 @@ export class PythonScopeBackend implements ScopeBackend {
     );
     const library = asString(data.library, "VISA library");
     if (!Array.isArray(data.resources)) {
-      throw new Error("Python bridge returned an invalid VISA resource list.");
+      throw new Error("VISA bridge returned an invalid VISA resource list.");
     }
     return data.resources.map((resource) => {
       const address = asString(resource, "VISA resource");
@@ -161,7 +162,7 @@ export class PythonScopeBackend implements ScopeBackend {
         offset: asNumber(channelData.offset, "channel offset"),
       };
       if (parsedChannels[channel].times.length !== parsedChannels[channel].volts.length) {
-        throw new Error(`Python bridge returned mismatched channel ${channel} waveform arrays.`);
+        throw new Error(`VISA bridge returned mismatched channel ${channel} waveform arrays.`);
       }
     }
 
@@ -174,7 +175,7 @@ export class PythonScopeBackend implements ScopeBackend {
 
   dispose(): void {
     this.disposed = true;
-    this.failAll(new Error("Python VISA bridge was closed."));
+    this.failAll(new Error("VISA bridge was closed."));
     this.reader?.close();
     this.reader = undefined;
 
@@ -199,7 +200,7 @@ export class PythonScopeBackend implements ScopeBackend {
   ): Promise<unknown> {
     return new Promise((resolve, reject) => {
       if (this.disposed) {
-        reject(new Error("Python VISA bridge has been disposed."));
+        reject(new Error("VISA bridge has been disposed."));
         return;
       }
       try {
@@ -210,14 +211,14 @@ export class PythonScopeBackend implements ScopeBackend {
       }
       const child = this.child;
       if (!child || child.killed) {
-        reject(new Error("Python VISA bridge process is not running."));
+        reject(new Error("VISA bridge process is not running."));
         return;
       }
 
       const requestId = `vscode-${++this.requestSequence}`;
       const timeout = setTimeout(() => {
         this.pending.delete(requestId);
-        reject(new Error(`Python bridge timed out while running '${command}'.`));
+        reject(new Error(`VISA bridge timed out while running '${command}'.`));
       }, 30000);
       this.pending.set(requestId, { resolve, reject, timeout });
       child.stdin.write(
@@ -237,12 +238,12 @@ export class PythonScopeBackend implements ScopeBackend {
       return;
     }
     if (this.disposed) {
-      throw new Error("Python VISA bridge has been disposed.");
+      throw new Error("VISA bridge has been disposed.");
     }
 
     const child = spawn(
-      this.pythonPath,
-      ["-u", this.bridgePath],
+      this.commandPath,
+      this.commandArgs,
       {
         cwd: this.workingDirectory,
         windowsHide: true,
@@ -257,11 +258,11 @@ export class PythonScopeBackend implements ScopeBackend {
       this.output.append(chunk);
     });
     child.on("error", (error) => {
-      this.output.appendLine(`Failed to start Python bridge: ${error.message}`);
+      this.output.appendLine(`Failed to start VISA bridge: ${error.message}`);
       this.failAll(
         new Error(
-          `Could not start Python bridge using '${this.pythonPath}'. ` +
-            "Check the dsox1102g.pythonPath setting and Python installation.",
+          `Could not start VISA bridge using '${this.commandPath}'. ` +
+            "Check that the bridge executable and its bundled files are present.",
         ),
       );
       if (this.child === child) {
@@ -277,8 +278,8 @@ export class PythonScopeBackend implements ScopeBackend {
       if (this.pending.size > 0) {
         this.failAll(
           new Error(
-            `Python bridge exited (code ${code ?? "unknown"}, ` +
-              `signal ${signal ?? "none"}). Check the Python Bridge output.`,
+            `VISA bridge exited (code ${code ?? "unknown"}, ` +
+              `signal ${signal ?? "none"}). Check the VISA Bridge output.`,
           ),
         );
       }
@@ -291,23 +292,23 @@ export class PythonScopeBackend implements ScopeBackend {
       response = JSON.parse(line);
     } catch (error) {
       this.output.appendLine(
-        `Invalid JSON from Python bridge: ${toError(error).message}`,
+        `Invalid JSON from VISA bridge: ${toError(error).message}`,
       );
-      this.failAll(new Error("Python bridge returned invalid JSON."));
+      this.failAll(new Error("VISA bridge returned invalid JSON."));
       this.child?.kill();
       return;
     }
 
     if (!isBridgeResponse(response)) {
-      this.output.appendLine("Python bridge returned an invalid response shape.");
-      this.failAll(new Error("Python bridge returned an invalid response."));
+      this.output.appendLine("VISA bridge returned an invalid response shape.");
+      this.failAll(new Error("VISA bridge returned an invalid response."));
       this.child?.kill();
       return;
     }
     const pending = this.pending.get(response.requestId);
     if (!pending) {
       this.output.appendLine(
-        `Python bridge returned an unknown request ID: ${response.requestId}`,
+        `VISA bridge returned an unknown request ID: ${response.requestId}`,
       );
       return;
     }
@@ -317,7 +318,7 @@ export class PythonScopeBackend implements ScopeBackend {
       pending.resolve(response.data);
     } else {
       pending.reject(
-        new Error(response.error || "Python bridge operation failed."),
+        new Error(response.error || "VISA bridge operation failed."),
       );
     }
   }
@@ -357,21 +358,21 @@ function isBridgeResponse(value: unknown): value is BridgeResponse {
 
 function asRecord(value: unknown, label: string): Record<string, unknown> {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
-    throw new Error(`Python bridge returned invalid ${label}.`);
+    throw new Error(`VISA bridge returned invalid ${label}.`);
   }
   return value as Record<string, unknown>;
 }
 
 function asString(value: unknown, label: string): string {
   if (typeof value !== "string") {
-    throw new Error(`Python bridge returned invalid ${label}.`);
+    throw new Error(`VISA bridge returned invalid ${label}.`);
   }
   return value;
 }
 
 function asNumber(value: unknown, label: string): number {
   if (typeof value !== "number" || !Number.isFinite(value)) {
-    throw new Error(`Python bridge returned invalid ${label}.`);
+    throw new Error(`VISA bridge returned invalid ${label}.`);
   }
   return value;
 }
@@ -383,7 +384,7 @@ function asNumberArray(value: unknown, label: string): number[] {
       (item) => typeof item === "number" && Number.isFinite(item),
     )
   ) {
-    throw new Error(`Python bridge returned invalid ${label}.`);
+    throw new Error(`VISA bridge returned invalid ${label}.`);
   }
   return value;
 }

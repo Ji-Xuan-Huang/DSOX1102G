@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { Buffer } from "node:buffer";
 import { existsSync } from "node:fs";
-import { dirname, isAbsolute, resolve } from "node:path";
+import { dirname, isAbsolute, join, resolve } from "node:path";
 import * as vscode from "vscode";
 import { DemoScopeBackend } from "./demoBackend";
 import { PythonScopeBackend } from "./pythonScopeBackend";
@@ -29,6 +29,10 @@ export function activate(context: vscode.ExtensionContext): void {
         );
       }
     }),
+    vscode.window.registerWebviewViewProvider(
+      "dsox1102g.scopeView",
+      new ScopeToolsViewProvider(),
+    ),
   );
 }
 
@@ -73,6 +77,56 @@ function openDashboard(
   context.subscriptions.push(panel);
 }
 
+class ScopeToolsViewProvider implements vscode.WebviewViewProvider {
+  resolveWebviewView(view: vscode.WebviewView): void {
+    view.webview.options = { enableScripts: true };
+    view.webview.html = this.getHtml(view.webview);
+    view.webview.onDidReceiveMessage(async (message: unknown) => {
+      if (
+        typeof message === "object" &&
+        message !== null &&
+        "command" in message &&
+        message.command === "openDashboard"
+      ) {
+        await vscode.commands.executeCommand(dashboardCommand);
+      }
+    });
+  }
+
+  private getHtml(webview: vscode.Webview): string {
+    const nonce = randomBytes(16).toString("base64");
+    return `<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${webview.cspSource} 'nonce-${nonce}'; script-src 'nonce-${nonce}';">
+  <style nonce="${nonce}">
+    body { padding: 12px; color: var(--vscode-foreground); font-family: var(--vscode-font-family); }
+    p { color: var(--vscode-descriptionForeground); }
+    button {
+      width: 100%; padding: 6px 10px; border: 0; border-radius: 2px;
+      color: var(--vscode-button-foreground); background: var(--vscode-button-background);
+      cursor: pointer;
+    }
+    button:hover { background: var(--vscode-button-hoverBackground); }
+  </style>
+</head>
+<body>
+  <h3>DSOX1102G Scope Tools</h3>
+  <p>Open the oscilloscope dashboard to view status, measurements, settings, and waveforms.</p>
+  <button id="open-dashboard" type="button">Open Scope Dashboard</button>
+  <script nonce="${nonce}">
+    const vscode = acquireVsCodeApi();
+    document.getElementById("open-dashboard").addEventListener("click", () => {
+      vscode.postMessage({ command: "openDashboard" });
+    });
+  </script>
+</body>
+</html>`;
+  }
+}
+
 function createBackend(context: vscode.ExtensionContext): ScopeBackend {
   const configuration = vscode.workspace.getConfiguration("dsox1102g");
   const mode = configuration.get<"demo" | "visa">("connectionMode", "visa");
@@ -80,6 +134,61 @@ function createBackend(context: vscode.ExtensionContext): ScopeBackend {
     return new DemoScopeBackend();
   }
 
+  let commandPath: string;
+  let commandArgs: string[];
+  let workingDirectory: string;
+  let bridgeRuntime: "bundled-exe" | "development-python";
+  if (context.extensionMode === vscode.ExtensionMode.Development) {
+    ({ commandPath, commandArgs, workingDirectory } =
+      createDevelopmentBridge(context, configuration));
+    bridgeRuntime = "development-python";
+  } else if (process.platform === "win32" && process.arch === "x64") {
+    const bridgeDirectory = join(
+      context.extensionUri.fsPath,
+      "bin",
+      "win32-x64",
+      "dsox1102g-scope-bridge",
+    );
+    const executablePath = join(
+      bridgeDirectory,
+      "dsox1102g-scope-bridge.exe",
+    );
+    if (existsSync(executablePath)) {
+      commandPath = executablePath;
+      commandArgs = [];
+      workingDirectory = bridgeDirectory;
+      bridgeRuntime = "bundled-exe";
+    } else {
+      throw new Error(
+        "The bundled Windows x64 VISA bridge is missing. Reinstall the Extension.",
+      );
+    }
+  } else {
+    throw new Error(
+      `The VISA bridge is currently packaged for Windows x64 only; ` +
+        `this host is ${process.platform}-${process.arch}.`,
+    );
+  }
+
+  const output = vscode.window.createOutputChannel("DSOX1102G VISA Bridge");
+  context.subscriptions.push(output);
+  return new PythonScopeBackend(
+    commandPath,
+    commandArgs,
+    workingDirectory,
+    bridgeRuntime,
+    output,
+  );
+}
+
+function createDevelopmentBridge(
+  context: vscode.ExtensionContext,
+  configuration: vscode.WorkspaceConfiguration,
+): {
+  commandPath: string;
+  commandArgs: string[];
+  workingDirectory: string;
+} {
   const workspacePath =
     vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ??
     context.extensionUri.fsPath;
@@ -103,19 +212,16 @@ function createBackend(context: vscode.ExtensionContext): ScopeBackend {
   );
   if (!existsSync(bridgePath)) {
     throw new Error(
-      `Python bridge was not found at '${bridgePath}'. ` +
-        "Set dsox1102g.bridgePath to scope_bridge.py.",
+      `Development Python bridge was not found at '${bridgePath}'. ` +
+        "Compile the Extension or set dsox1102g.bridgePath.",
     );
   }
 
-  const output = vscode.window.createOutputChannel("DSOX1102G Python Bridge");
-  context.subscriptions.push(output);
-  return new PythonScopeBackend(
-    pythonPath,
-    bridgePath,
-    dirname(bridgePath),
-    output,
-  );
+  return {
+    commandPath: pythonPath,
+    commandArgs: ["-u", bridgePath],
+    workingDirectory: dirname(bridgePath),
+  };
 }
 
 function resolveConfiguredPath(
@@ -170,6 +276,7 @@ async function executeCommand(
       return {
         backendLabel: backend.label,
         mode: backend.mode,
+        bridgeRuntime: backend.bridgeRuntime,
       };
     case "listBackends":
       return backend.listBackends();

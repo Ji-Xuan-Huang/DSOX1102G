@@ -5,40 +5,56 @@ measurements, settings, and waveform display.
 
 The Extension supports two modes:
 
-- **VISA** (default): starts the bundled Python JSON Lines bridge and calls the
-  shared `ScopeApplication` and `ScopeService` used by the Tkinter UI.
+- **VISA** (default): starts the bundled Windows x64 bridge executable, which
+  calls the shared `ScopeApplication` and `ScopeService` used by the Tkinter UI.
 - **Demo**: uses simulated data only and does not communicate with a physical
   instrument.
 
-## Run in VS Code
+## Development
 
-1. Install Node.js/npm and Python.
-2. Install the project Python dependencies into the interpreter you intend to
-   use, for example from the repository root:
+1. Install Node.js/npm, Python, and a VISA runtime/backend that can access the
+   oscilloscope.
+2. From the repository root, install the Python build dependencies:
 
    ```powershell
-   .\.venv\Scripts\python.exe -m pip install -r requirements.txt
+   .\.venv\Scripts\python.exe -m pip install -r requirements-build.txt
    ```
 
-3. Ensure the selected Python interpreter can access the installed VISA
-   runtime/backend and the oscilloscope.
-4. Open the `vscode-extension` folder in VS Code.
-5. Run `npm install`, then `npm run compile`. The compile step copies the
-   shared Python bridge and application/service modules into Extension
-   resources.
-6. Press F5 to launch the Extension Development Host.
-7. Run **DSOX1102G: Open Scope Dashboard** from the Command Palette.
-8. Select a PyVISA backend and instrument resource, then test read-only
-   operations such as **Read status** before using settings controls.
+3. Open `vscode-extension` in VS Code and run `npm install`.
+4. Run `npm run compile`, then press F5 to launch the Extension Development
+   Host. The development host always uses the configured Python interpreter
+   and source bridge, even if a packaged executable is present.
 
-The default `dsox1102g.pythonPath` assumes the repository's `.venv` is next to
-the `vscode-extension` folder. If using another interpreter, set
-`dsox1102g.pythonPath` in VS Code settings. Set `dsox1102g.connectionMode` to
-`demo` to use simulated data instead.
+## Build and install a Windows x64 VSIX
 
-Python bridge diagnostics are available from **View → Output**, then select
-**DSOX1102G Python Bridge**. The bridge uses standard input/output for JSON
-Lines messages; Python diagnostic output is sent to standard error.
+From `vscode-extension`, run:
+
+```powershell
+npm install
+npm run package:vsix
+```
+
+The package script builds the bridge with PyInstaller, stages the complete
+onedir bundle under `bin/win32-x64`, compiles the Extension, and creates a
+Windows x64 `.vsix` package. The build Python defaults to the repository
+`.venv`; set `DSOX_PYTHON` to use another 64-bit Python interpreter.
+
+In VS Code, install the generated `.vsix` using **Extensions: Install from
+VSIX...**. The packaged Extension does not require Python on the user's
+computer. Physical instrument access still requires a compatible VISA
+runtime/backend installed on that computer. Set `dsox1102g.connectionMode` to
+`demo` to explore the dashboard without VISA hardware.
+
+The Extension adds a DSOX1102G icon to the Activity Bar. Select it, then use
+**Open Scope Dashboard** in the Scope Tools side view. The existing command
+palette entry remains available.
+
+The `dsox1102g.pythonPath` and `dsox1102g.bridgePath` settings are development
+fallbacks; the packaged Windows x64 Extension launches its bundled executable.
+
+Bridge diagnostics are available from **View → Output**, then select
+**DSOX1102G VISA Bridge**. The bridge uses standard input/output for JSON
+Lines messages; diagnostic output is sent to standard error.
 
 ## Settings value format
 

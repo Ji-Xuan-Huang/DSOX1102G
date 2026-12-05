@@ -602,8 +602,10 @@
         ? "DEMO (SIMULATED)"
         : "PHYSICAL · VISA";
       byId("connection-notice").textContent = info.mode === "demo"
-        ? "Preview mode uses simulated data only. It does not communicate with a physical oscilloscope."
-        : "Connected through local Python and PyVISA. Settings changes will affect the selected physical instrument.";
+        ? "Demo backend: simulated data only; no bridge executable is running."
+        : info.bridgeRuntime === "bundled-exe"
+          ? "Bridge: bundled Windows x64 executable (Python runtime included). VISA runtime is installed separately. Settings changes affect the selected physical instrument."
+          : "Bridge: development Python interpreter and source files. Settings changes affect the selected physical instrument.";
       byId("settings-warning").lastChild.textContent = info.mode === "demo"
         ? " Applying settings changes simulated values only."
         : " Applying settings sends commands to the physical oscilloscope.";
