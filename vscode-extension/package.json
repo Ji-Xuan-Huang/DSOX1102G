@@ -2,10 +2,10 @@
   "name": "dsox1102g-scope-tools",
   "displayName": "DSOX1102G Scope Tools",
   "description": "A VS Code dashboard for the DSOX1102G oscilloscope.",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "publisher": "local",
   "engines": {
-    "vscode": "^1.90.0"
+    "vscode": "^1.100.0"
   },
   "extensionKind": [
     "ui"
@@ -43,6 +43,83 @@
         }
       ]
     },
+    "languageModelTools": [
+      {
+        "name": "dsox1102g_read_scope_status",
+        "toolReferenceName": "readScopeStatus",
+        "displayName": "Read Scope Status",
+        "modelDescription": "Read the current DSOX1102G oscilloscope status, including channel scales, timebase, and instrument error. Read-only. Uses the VISA instrument selected in the DSOX1102G dashboard.",
+        "canBeReferencedInPrompt": true,
+        "tags": [
+          "oscilloscope",
+          "measurement",
+          "dsox1102g"
+        ],
+        "inputSchema": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "dsox1102g_measure_scope_signal",
+        "toolReferenceName": "measureScopeSignal",
+        "displayName": "Measure Scope Signal",
+        "modelDescription": "Read the Vpp and frequency measurements for channel 1 or 2 on the selected DSOX1102G oscilloscope. Read-only; does not change instrument settings.",
+        "canBeReferencedInPrompt": true,
+        "tags": [
+          "oscilloscope",
+          "measurement",
+          "dsox1102g"
+        ],
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "channel": {
+              "type": "string",
+              "enum": [
+                "1",
+                "2"
+              ],
+              "description": "Oscilloscope channel to measure."
+            }
+          },
+          "required": [
+            "channel"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "dsox1102g_read_scope_settings",
+        "toolReferenceName": "readScopeSettings",
+        "displayName": "Read Scope Settings",
+        "modelDescription": "Read the vertical scale for channel 1 or 2 and the horizontal timebase of the selected DSOX1102G oscilloscope. Read-only; does not change instrument settings.",
+        "canBeReferencedInPrompt": true,
+        "tags": [
+          "oscilloscope",
+          "settings",
+          "dsox1102g"
+        ],
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "channel": {
+              "type": "string",
+              "enum": [
+                "1",
+                "2"
+              ],
+              "description": "Oscilloscope channel whose vertical scale should be read."
+            }
+          },
+          "required": [
+            "channel"
+          ],
+          "additionalProperties": false
+        }
+      }
+    ],
     "configuration": {
       "title": "DSOX1102G Scope Tools",
       "properties": {
@@ -76,7 +153,7 @@
   },
   "devDependencies": {
     "@types/node": "^20.12.12",
-    "@types/vscode": "^1.90.0",
+    "@types/vscode": "^1.100.0",
     "@vscode/vsce": "^4.1.1",
     "typescript": "^5.4.5"
   }

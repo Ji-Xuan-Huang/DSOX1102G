@@ -67,6 +67,13 @@
     return resourceSelect.value;
   }
 
+  async function syncActiveInstrument() {
+    await request("selectInstrument", {
+      backend: state.backend,
+      resource: selectedResource(),
+    });
+  }
+
   function dataOrigin() {
     return state.mode === "demo" ? "simulated data" : "instrument";
   }
@@ -171,6 +178,7 @@
         resourceSelect.append(option);
       }
       state.resource = resourceSelect.value;
+      await syncActiveInstrument();
       const selectedLabel = backendSelect.selectedOptions[0]?.textContent ?? state.backend;
       setStatus(
         state.resource
@@ -581,6 +589,10 @@
   resourceSelect.addEventListener("change", () => {
     state.resource = resourceSelect.value;
     updateControls();
+    syncActiveInstrument().catch((error) => {
+      const message = error instanceof Error ? error.message : String(error);
+      showToast(message, true);
+    });
   });
   backendSelect.addEventListener("change", () => {
     state.backend = backendSelect.value;

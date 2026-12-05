@@ -49,6 +49,21 @@ The Extension adds a DSOX1102G icon to the Activity Bar. Select it, then use
 **Open Scope Dashboard** in the Scope Tools side view. The existing command
 palette entry remains available.
 
+## Use the VS Code Agent
+
+The Extension contributes read-only tools to VS Code Chat/Agent:
+
+- **Read Scope Status**: channel scales, timebase, and instrument error.
+- **Measure Scope Signal**: Vpp and frequency for channel 1 or 2.
+- **Read Scope Settings**: channel vertical scale and horizontal timebase.
+
+Open the dashboard, select the physical VISA backend/resource, then ask the
+Agent about the scope. VS Code asks for confirmation before an Extension tool
+runs. Tools do not apply settings or send configuration changes. Demo mode is
+not available to these hardware tools; switch `dsox1102g.connectionMode` to
+`visa` and select a physical instrument in the dashboard.
+These tools require VS Code 1.100 or later.
+
 The `dsox1102g.pythonPath` and `dsox1102g.bridgePath` settings are development
 fallbacks; the packaged Windows x64 Extension launches its bundled executable.
 

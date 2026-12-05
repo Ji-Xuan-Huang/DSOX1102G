@@ -5,6 +5,10 @@ import { dirname, isAbsolute, join, resolve } from "node:path";
 import * as vscode from "vscode";
 import { DemoScopeBackend } from "./demoBackend";
 import { PythonScopeBackend } from "./pythonScopeBackend";
+import {
+  activeInstrumentStateKey,
+  registerScopeAgentTools,
+} from "./scopeAgentTools";
 import type {
   AppliedSettings,
   Channel,
@@ -18,7 +22,13 @@ import type { DashboardRequest, DashboardResponse } from "./protocol";
 const dashboardCommand = "dsox1102g.openDashboard";
 
 export function activate(context: vscode.ExtensionContext): void {
+  let agentBackend: ScopeBackend | undefined;
+  const getAgentBackend = (): ScopeBackend => {
+    agentBackend ??= createBackend(context);
+    return agentBackend;
+  };
   context.subscriptions.push(
+    ...registerScopeAgentTools(context, getAgentBackend),
     vscode.commands.registerCommand(dashboardCommand, async () => {
       try {
         openDashboard(context, createBackend(context));
@@ -33,6 +43,18 @@ export function activate(context: vscode.ExtensionContext): void {
       "dsox1102g.scopeView",
       new ScopeToolsViewProvider(),
     ),
+    {
+      dispose: () => {
+        agentBackend?.dispose();
+        agentBackend = undefined;
+      },
+    },
+    vscode.workspace.onDidChangeConfiguration((event) => {
+      if (event.affectsConfiguration("dsox1102g.connectionMode")) {
+        agentBackend?.dispose();
+        agentBackend = undefined;
+      }
+    }),
   );
 }
 
@@ -58,7 +80,7 @@ function openDashboard(
 
   panel.webview.onDidReceiveMessage(
     (message: unknown) =>
-      handleDashboardRequest(panel.webview, backend, message),
+      handleDashboardRequest(context, panel.webview, backend, message),
     undefined,
     panelSubscriptions,
   );
@@ -242,6 +264,7 @@ function resolveConfiguredPath(
 }
 
 async function handleDashboardRequest(
+  context: vscode.ExtensionContext,
   webview: vscode.Webview,
   backend: ScopeBackend,
   message: unknown,
@@ -251,7 +274,10 @@ async function handleDashboardRequest(
   }
 
   try {
-    const data = await executeCommand(backend, message);
+    const data =
+      message.command === "selectInstrument"
+        ? await selectActiveInstrument(context, backend, message.payload)
+        : await executeCommand(backend, message);
     await postResponse(webview, {
       requestId: message.requestId,
       ok: true,
@@ -264,6 +290,28 @@ async function handleDashboardRequest(
       error: error instanceof Error ? error.message : String(error),
     });
   }
+}
+
+async function selectActiveInstrument(
+  context: vscode.ExtensionContext,
+  backend: ScopeBackend,
+  payload: Record<string, unknown> | undefined,
+): Promise<{ selected: boolean }> {
+  const resource = payload?.resource;
+  if (typeof resource !== "string") {
+    throw new Error("Missing or invalid 'resource'.");
+  }
+  if (!resource) {
+    await context.workspaceState.update(activeInstrumentStateKey, undefined);
+    return { selected: false };
+  }
+  const backendName = readString(payload ?? {}, "backend");
+  await context.workspaceState.update(activeInstrumentStateKey, {
+    mode: backend.mode,
+    backend: backendName,
+    resource,
+  });
+  return { selected: true };
 }
 
 async function executeCommand(
