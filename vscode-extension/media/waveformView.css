@@ -1,0 +1,131 @@
+:root {
+  color-scheme: light dark;
+  --line: var(--vscode-panel-border, rgba(128, 128, 128, 0.3));
+  --muted: var(--vscode-descriptionForeground, #9da0a6);
+  --accent: var(--vscode-focusBorder, #4daafc);
+  --plot-background: var(--vscode-editor-background, #1e1e1e);
+  --plot-grid: color-mix(in srgb, var(--vscode-foreground, #ccc) 17%, transparent);
+  --plot-label: var(--vscode-descriptionForeground, #a4a4a4);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  min-width: 420px;
+  min-height: 100vh;
+  margin: 0;
+  padding: 18px 22px;
+  color: var(--vscode-foreground);
+  background: var(--vscode-editor-background);
+  font-family: var(--vscode-font-family);
+  font-size: var(--vscode-font-size);
+}
+
+.waveform-shell {
+  width: min(1600px, 100%);
+  min-height: calc(100vh - 36px);
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.waveform-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 12px;
+}
+
+.eyebrow {
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+}
+
+h1 {
+  margin: 4px 0 0;
+  font-size: 20px;
+  font-weight: 600;
+}
+
+button {
+  min-height: 32px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  padding: 6px 12px;
+  color: var(--vscode-foreground);
+  background: var(--vscode-button-secondaryBackground, #3a3d41);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+button:hover {
+  border-color: var(--accent);
+}
+
+#waveform-status {
+  margin-bottom: 10px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+#waveform-canvas {
+  width: 100%;
+  height: calc(100vh - 150px);
+  min-height: 320px;
+  flex: 1;
+  display: block;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--plot-background);
+}
+
+.waveform-legend {
+  min-height: 34px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 15px;
+  padding: 8px 3px 1px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.waveform-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.legend-dot {
+  width: 8px;
+  height: 8px;
+  display: inline-block;
+  border-radius: 50%;
+}
+
+.legend-dot.ch1 {
+  background: #d9a900;
+}
+
+.legend-dot.ch2 {
+  background: #31a7d8;
+}
+
+@media (max-width: 600px) {
+  body {
+    min-width: 0;
+    padding: 12px;
+  }
+
+  #waveform-canvas {
+    height: calc(100vh - 150px);
+    min-height: 240px;
+  }
+}

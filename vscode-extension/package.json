@@ -2,7 +2,7 @@
   "name": "dsox1102g-scope-tools",
   "displayName": "DSOX1102G Scope Tools",
   "description": "A VS Code dashboard for the DSOX1102G oscilloscope.",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "publisher": "local",
   "engines": {
     "vscode": "^1.100.0"
@@ -115,6 +115,62 @@
           },
           "required": [
             "channel"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "dsox1102g_apply_scope_settings",
+        "toolReferenceName": "applyScopeSettings",
+        "displayName": "Apply Scope Settings",
+        "modelDescription": "Change one or both settings on the selected physical DSOX1102G oscilloscope only when the user explicitly requests a change: the vertical scale for a specified channel and the horizontal timebase. Any setting omitted by the user is kept at its current value. This writes to the instrument; VS Code will ask for confirmation for every call. The resource must exactly match the VISA resource currently selected in the DSOX1102G dashboard.",
+        "canBeReferencedInPrompt": true,
+        "tags": [
+          "oscilloscope",
+          "settings",
+          "dsox1102g"
+        ],
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "resource": {
+              "type": "string",
+              "description": "Exact VISA resource address currently selected in the DSOX1102G dashboard. If unknown, read scope status first."
+            },
+            "channel": {
+              "type": "string",
+              "enum": [
+                "1",
+                "2"
+              ],
+              "description": "Oscilloscope channel whose vertical scale should be changed."
+            },
+            "channelScale": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "New vertical scale in volts per division."
+            },
+            "timebaseScale": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "New horizontal timebase in seconds per division."
+            }
+          },
+          "required": [
+            "resource",
+            "channel"
+          ],
+          "anyOf": [
+            {
+              "required": [
+                "channelScale"
+              ]
+            },
+            {
+              "required": [
+                "timebaseScale"
+              ]
+            }
           ],
           "additionalProperties": false
         }

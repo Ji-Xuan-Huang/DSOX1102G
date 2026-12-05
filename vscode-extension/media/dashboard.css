@@ -455,6 +455,11 @@ select:disabled {
   padding: 12px;
 }
 
+.waveform-popout-notice {
+  color: var(--muted);
+  font-size: 12px;
+}
+
 #waveform-canvas {
   width: 100%;
   height: min(48vh, 390px);

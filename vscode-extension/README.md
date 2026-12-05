@@ -49,20 +49,35 @@ The Extension adds a DSOX1102G icon to the Activity Bar. Select it, then use
 **Open Scope Dashboard** in the Scope Tools side view. The existing command
 palette entry remains available.
 
+In the dashboard's **Waveform** tab, select **Pop Out** to open a larger
+waveform editor beside the dashboard. The detached view follows waveform
+captures and live updates initiated from the dashboard. Select **Dock** in
+either view, or close the detached editor, to return the plot to the dashboard.
+
 ## Use the VS Code Agent
 
-The Extension contributes read-only tools to VS Code Chat/Agent:
+The Extension contributes tools to VS Code Chat/Agent:
 
 - **Read Scope Status**: channel scales, timebase, and instrument error.
 - **Measure Scope Signal**: Vpp and frequency for channel 1 or 2.
 - **Read Scope Settings**: channel vertical scale and horizontal timebase.
+- **Apply Scope Settings**: change a channel's vertical scale, the timebase, or
+  both. Unspecified values remain unchanged.
 
 Open the dashboard, select the physical VISA backend/resource, then ask the
 Agent about the scope. VS Code asks for confirmation before an Extension tool
-runs. Tools do not apply settings or send configuration changes. Demo mode is
-not available to these hardware tools; switch `dsox1102g.connectionMode` to
-`visa` and select a physical instrument in the dashboard.
+runs. Applying settings writes to the physical instrument and requires a
+separate confirmation for every call; the confirmation shows the selected
+resource and requested values. The resource must exactly match the one selected
+in the dashboard, which is checked again after confirmation. Demo mode is not
+available to these hardware tools; switch `dsox1102g.connectionMode` to `visa`
+and select a physical instrument in the dashboard.
 These tools require VS Code 1.100 or later.
+
+For example, ask: **"Set CH1 to 2 V/div and leave the timebase unchanged."**
+If the selected VISA resource is not already known in the conversation, the
+Agent should read the scope status first. Check the VS Code confirmation prompt
+carefully before approving the instrument change.
 
 The `dsox1102g.pythonPath` and `dsox1102g.bridgePath` settings are development
 fallbacks; the packaged Windows x64 Extension launches its bundled executable.

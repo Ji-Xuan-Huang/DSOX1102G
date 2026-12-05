@@ -21,6 +21,14 @@ import type { DashboardRequest, DashboardResponse } from "./protocol";
 
 const dashboardCommand = "dsox1102g.openDashboard";
 
+interface DashboardSession {
+  context: vscode.ExtensionContext;
+  backend: ScopeBackend;
+  panel: vscode.WebviewPanel;
+  waveformPanel?: vscode.WebviewPanel;
+  latestWaveform?: WaveformData;
+}
+
 export function activate(context: vscode.ExtensionContext): void {
   let agentBackend: ScopeBackend | undefined;
   const getAgentBackend = (): ScopeBackend => {
@@ -76,16 +84,19 @@ function openDashboard(
       retainContextWhenHidden: true,
     },
   );
+  const session: DashboardSession = { context, backend, panel };
   const panelSubscriptions: vscode.Disposable[] = [];
 
   panel.webview.onDidReceiveMessage(
     (message: unknown) =>
-      handleDashboardRequest(context, panel.webview, backend, message),
+      handleDashboardRequest(session, panel.webview, message),
     undefined,
     panelSubscriptions,
   );
   panel.onDidDispose(
     () => {
+      session.waveformPanel?.dispose();
+      session.waveformPanel = undefined;
       backend.dispose();
       panelSubscriptions.forEach((subscription) => subscription.dispose());
     },
@@ -264,9 +275,8 @@ function resolveConfiguredPath(
 }
 
 async function handleDashboardRequest(
-  context: vscode.ExtensionContext,
+  session: DashboardSession,
   webview: vscode.Webview,
-  backend: ScopeBackend,
   message: unknown,
 ): Promise<void> {
   if (!isDashboardRequest(message)) {
@@ -274,10 +284,34 @@ async function handleDashboardRequest(
   }
 
   try {
-    const data =
-      message.command === "selectInstrument"
-        ? await selectActiveInstrument(context, backend, message.payload)
-        : await executeCommand(backend, message);
+    let data: unknown;
+    switch (message.command) {
+      case "selectInstrument":
+        data = await selectActiveInstrument(
+          session.context,
+          session.backend,
+          message.payload,
+        );
+        break;
+      case "popOutWaveform":
+        openWaveformPanel(session);
+        data = { poppedOut: true };
+        break;
+      case "dockWaveform":
+        dockWaveformPanel(session, false);
+        data = { poppedOut: false };
+        break;
+      default:
+        data = await executeCommand(session.backend, message);
+        if (message.command === "fetchWaveform") {
+          session.latestWaveform = readWaveform(
+            { waveform: data },
+            "waveform",
+          );
+          await sendWaveformUpdate(session);
+        }
+        break;
+    }
     await postResponse(webview, {
       requestId: message.requestId,
       ok: true,
@@ -290,6 +324,107 @@ async function handleDashboardRequest(
       error: error instanceof Error ? error.message : String(error),
     });
   }
+}
+
+function openWaveformPanel(session: DashboardSession): void {
+  if (session.waveformPanel) {
+    session.waveformPanel.reveal(vscode.ViewColumn.Beside);
+    return;
+  }
+
+  const panel = vscode.window.createWebviewPanel(
+    "dsox1102gWaveform",
+    "DSOX1102G Waveform",
+    vscode.ViewColumn.Beside,
+    {
+      enableScripts: true,
+      localResourceRoots: [
+        vscode.Uri.joinPath(session.context.extensionUri, "media"),
+      ],
+      retainContextWhenHidden: true,
+    },
+  );
+  session.waveformPanel = panel;
+  const panelSubscriptions: vscode.Disposable[] = [];
+  panel.webview.onDidReceiveMessage(
+    (message: unknown) => {
+      if (!isWebviewCommand(message)) {
+        return;
+      }
+      if (message.command === "ready") {
+        void sendWaveformUpdate(session);
+      } else if (message.command === "dockWaveform") {
+        dockWaveformPanel(session, true);
+      }
+    },
+    undefined,
+    panelSubscriptions,
+  );
+  panel.onDidDispose(
+    () => {
+      if (session.waveformPanel === panel) {
+        session.waveformPanel = undefined;
+        void session.panel.webview.postMessage({
+          type: "waveformPanelState",
+          poppedOut: false,
+        });
+      }
+      panelSubscriptions.forEach((subscription) => subscription.dispose());
+    },
+    undefined,
+    panelSubscriptions,
+  );
+  panel.webview.html = getWaveformHtml(
+    panel.webview,
+    session.context.extensionUri,
+  );
+  void session.panel.webview.postMessage({
+    type: "waveformPanelState",
+    poppedOut: true,
+  });
+}
+
+function dockWaveformPanel(
+  session: DashboardSession,
+  revealDashboard: boolean,
+): void {
+  const panel = session.waveformPanel;
+  if (!panel) {
+    return;
+  }
+  session.waveformPanel = undefined;
+  panel.dispose();
+  void session.panel.webview.postMessage({
+    type: "waveformPanelState",
+    poppedOut: false,
+  });
+  if (revealDashboard) {
+    session.panel.reveal();
+  }
+}
+
+async function sendWaveformUpdate(
+  session: DashboardSession,
+): Promise<void> {
+  if (!session.waveformPanel) {
+    return;
+  }
+  await session.waveformPanel.webview.postMessage({
+    type: "waveformUpdate",
+    waveform: session.latestWaveform,
+    origin: session.backend.mode === "demo" ? "simulated data" : "instrument",
+  });
+}
+
+function isWebviewCommand(
+  value: unknown,
+): value is { command: string } {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "command" in value &&
+    typeof value.command === "string"
+  );
 }
 
 async function selectActiveInstrument(
@@ -535,6 +670,9 @@ function getDashboardHtml(
   extensionUri: vscode.Uri,
 ): string {
   const nonce = randomBytes(16).toString("base64");
+  const chartScriptUri = webview.asWebviewUri(
+    vscode.Uri.joinPath(extensionUri, "media", "waveformChart.js"),
+  );
   const scriptUri = webview.asWebviewUri(
     vscode.Uri.joinPath(extensionUri, "media", "dashboard.js"),
   );
@@ -652,9 +790,13 @@ function getDashboardHtml(
           <button id="fetch-waveform" class="button primary">Fetch waveform</button>
           <button id="toggle-live" class="button secondary">Start live</button>
           <button id="save-waveform" class="button secondary" disabled>Save CSV</button>
+          <button id="waveform-view-toggle" class="button secondary" type="button">Pop Out</button>
         </div>
       </div>
-      <div class="plot-card">
+      <div id="waveform-popout-notice" class="plot-card waveform-popout-notice" hidden>
+        Waveform is open in another editor. Fetch and live updates are still controlled from this dashboard.
+      </div>
+      <div id="plot-card" class="plot-card">
         <canvas id="waveform-canvas" aria-label="Oscilloscope waveform chart"></canvas>
         <div class="plot-legend"><span><i class="legend-dot ch1"></i>CH1</span><span><i class="legend-dot ch2"></i>CH2</span><span id="waveform-info">No waveform loaded.</span></div>
       </div>
@@ -675,6 +817,59 @@ function getDashboardHtml(
       </div>
     </form>
   </dialog>
+  <script nonce="${nonce}" src="${chartScriptUri}"></script>
+  <script nonce="${nonce}" src="${scriptUri}"></script>
+</body>
+</html>`;
+}
+
+function getWaveformHtml(
+  webview: vscode.Webview,
+  extensionUri: vscode.Uri,
+): string {
+  const nonce = randomBytes(16).toString("base64");
+  const chartScriptUri = webview.asWebviewUri(
+    vscode.Uri.joinPath(extensionUri, "media", "waveformChart.js"),
+  );
+  const scriptUri = webview.asWebviewUri(
+    vscode.Uri.joinPath(extensionUri, "media", "waveformView.js"),
+  );
+  const styleUri = webview.asWebviewUri(
+    vscode.Uri.joinPath(extensionUri, "media", "waveformView.css"),
+  );
+  const csp = [
+    "default-src 'none'",
+    `style-src ${webview.cspSource}`,
+    `script-src 'nonce-${nonce}'`,
+  ].join("; ");
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="${csp}">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="stylesheet" href="${styleUri}">
+  <title>DSOX1102G Waveform</title>
+</head>
+<body>
+  <main class="waveform-shell">
+    <header class="waveform-header">
+      <div>
+        <div class="eyebrow">DSOX1102G · ACQUISITION</div>
+        <h1>Waveform</h1>
+      </div>
+      <button id="dock-waveform" type="button">Dock</button>
+    </header>
+    <div id="waveform-status" role="status">Waiting for waveform data. Fetch a waveform from the dashboard.</div>
+    <canvas id="waveform-canvas" aria-label="Oscilloscope waveform chart"></canvas>
+    <div class="waveform-legend">
+      <span><i class="legend-dot ch1"></i>CH1</span>
+      <span><i class="legend-dot ch2"></i>CH2</span>
+      <span id="waveform-info">No waveform loaded.</span>
+    </div>
+  </main>
+  <script nonce="${nonce}" src="${chartScriptUri}"></script>
   <script nonce="${nonce}" src="${scriptUri}"></script>
 </body>
 </html>`;
