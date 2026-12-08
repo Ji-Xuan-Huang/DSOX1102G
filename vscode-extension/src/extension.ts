@@ -518,6 +518,12 @@ async function executeCommand(
       );
     case "saveWaveform":
       return saveWaveform(readWaveform(payload, "waveform"));
+    case "captureScreen":
+      return captureScreen(
+        backend,
+        readString(payload, "backend"),
+        readString(payload, "resource"),
+      );
     default:
       throw new Error(`Unsupported dashboard command: ${request.command}`);
   }
@@ -634,6 +640,56 @@ async function saveWaveform(
     saved: true,
     fileName: saveUri.fsPath,
   };
+}
+
+async function captureScreen(
+  backend: ScopeBackend,
+  backendName: string,
+  resource: string,
+): Promise<{ saved: boolean; fileName?: string }> {
+  const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
+  const defaultUri = vscode.workspace.workspaceFolders?.[0]?.uri;
+  const saveUri = await vscode.window.showSaveDialog({
+    defaultUri: defaultUri
+      ? vscode.Uri.joinPath(
+          defaultUri,
+          `DSOX1102G-screen-${timestamp}.png`,
+        )
+      : undefined,
+    filters: { "PNG images": ["png"] },
+    saveLabel: "Capture oscilloscope screen",
+  });
+  if (!saveUri) {
+    return { saved: false };
+  }
+
+  const imageBase64 = await backend.captureScreen(backendName, resource);
+  const imageBytes = decodePngImage(imageBase64);
+  const targetUri = saveUri.fsPath.toLowerCase().endsWith(".png")
+    ? saveUri
+    : vscode.Uri.file(`${saveUri.fsPath}.png`);
+  await vscode.workspace.fs.writeFile(targetUri, imageBytes);
+  return { saved: true, fileName: targetUri.fsPath };
+}
+
+function decodePngImage(imageBase64: string): Uint8Array {
+  if (
+    !imageBase64 ||
+    imageBase64.length % 4 !== 0 ||
+    !/^[A-Za-z0-9+/]*={0,2}$/.test(imageBase64)
+  ) {
+    throw new Error("The VISA bridge returned invalid PNG image data.");
+  }
+  const imageBytes = Buffer.from(imageBase64, "base64");
+  const pngSignature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+  if (
+    imageBytes.toString("base64") !== imageBase64 ||
+    imageBytes.length < pngSignature.length ||
+    !imageBytes.subarray(0, pngSignature.length).equals(pngSignature)
+  ) {
+    throw new Error("The oscilloscope did not return a valid PNG image.");
+  }
+  return imageBytes;
 }
 
 function waveformToCsv(waveform: WaveformData): string {
@@ -767,8 +823,8 @@ function getDashboardHtml(
       <section class="scope-main" aria-label="Waveform and measurements">
         <article class="plot-card" id="plot-card">
           <div class="plot-toolbar"><div><div class="eyebrow">LIVE SIGNAL VIEW</div><h2>Waveform</h2></div><div class="wave-controls">
-            <label class="compact-field"><span>Display</span><select id="waveform-channel"><option value="1">CH1</option><option value="2">CH2</option><option value="both">Both</option></select></label>
-            <button id="fetch-waveform" class="button primary">Fetch</button><button id="toggle-live" class="button secondary">Start live</button><button id="save-waveform" class="button secondary" disabled>Save CSV</button><button id="waveform-view-toggle" class="button secondary" type="button">Pop Out</button>
+            <label class="compact-field"><span>Display</span><select id="waveform-channel"><option value="1">CH1</option><option value="2">CH2</option><option value="both" selected>Both</option></select></label>
+            <button id="fetch-waveform" class="button primary">Fetch</button><button id="toggle-live" class="button secondary">Start live</button><button id="save-waveform" class="button secondary" disabled>Save CSV</button><button id="capture-screen" class="button secondary" title="Requires a physical VISA oscilloscope">Capture screen</button><button id="waveform-view-toggle" class="button secondary" type="button">Pop Out</button>
           </div></div>
           <canvas id="waveform-canvas" aria-label="Oscilloscope waveform chart"></canvas>
           <div class="plot-legend"><span><i class="legend-dot ch1"></i>CH1</span><span><i class="legend-dot ch2"></i>CH2</span><span id="waveform-info">No waveform loaded.</span></div>

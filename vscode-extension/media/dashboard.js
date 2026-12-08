@@ -21,13 +21,13 @@
   const resourceSelect = byId("resource-select");
   const waveformCanvas = byId("waveform-canvas");
 
-  function request(command, payload = {}) {
+  function request(command, payload = {}, timeoutMs = 30000) {
     const requestId = `${Date.now()}-${Math.random().toString(16).slice(2)}`;
     return new Promise((resolve, reject) => {
       const timeout = window.setTimeout(() => {
         pendingRequests.delete(requestId);
         reject(new Error("The extension did not respond in time."));
-      }, 30000);
+      }, timeoutMs);
       pendingRequests.set(requestId, { resolve, reject, timeout });
       vscode.postMessage({ requestId, command, payload });
     });
@@ -37,7 +37,7 @@
     const response = event.data;
     if (response?.type === "waveformPanelState") {
       state.waveformPoppedOut = response.poppedOut === true;
-      byId("plot-card").hidden = state.waveformPoppedOut;
+      byId("plot-card").classList.toggle("is-detached", state.waveformPoppedOut);
       byId("waveform-popout-notice").hidden = !state.waveformPoppedOut;
       byId("waveform-view-toggle").textContent = state.waveformPoppedOut
         ? "Dock"
@@ -103,6 +103,7 @@
       "toggle-live",
       "read-trigger",
       "apply-trigger",
+      "capture-screen",
     ].forEach((id) => {
       byId(id).disabled = disabled;
     });
@@ -110,6 +111,7 @@
     byId("toggle-live").disabled =
       !selectedResource() || (state.busy && state.liveTimer === null);
     byId("save-waveform").disabled = state.busy || !state.waveform;
+    byId("capture-screen").disabled = disabled || state.mode === "demo";
     byId("waveform-view-toggle").disabled = state.busy;
     [
       "measurement-channel",
@@ -506,7 +508,7 @@
     try {
       const result = await request(command);
       state.waveformPoppedOut = result?.poppedOut === true;
-      byId("plot-card").hidden = state.waveformPoppedOut;
+      byId("plot-card").classList.toggle("is-detached", state.waveformPoppedOut);
       byId("waveform-popout-notice").hidden = !state.waveformPoppedOut;
       byId("waveform-view-toggle").textContent = state.waveformPoppedOut
         ? "Dock"
@@ -537,6 +539,25 @@
     if (result.saved) {
       setStatus(`Waveform saved · ${result.fileName}`);
       showToast("Waveform CSV saved.");
+    }
+  }
+
+  async function captureScreen() {
+    const result = await runAction("Capturing oscilloscope screen", () =>
+      request(
+        "captureScreen",
+        { backend: state.backend, resource: selectedResource() },
+        300000,
+      ),
+    );
+    if (!result) {
+      return;
+    }
+    if (result.saved) {
+      setStatus(`Screen image saved · ${result.fileName}`);
+      showToast("Oscilloscope screen captured as PNG.");
+    } else {
+      setStatus("Screen capture cancelled");
     }
   }
 
@@ -593,6 +614,7 @@
   byId("waveform-view-toggle").addEventListener("click", toggleWaveformView);
   byId("toggle-live").addEventListener("click", toggleLive);
   byId("save-waveform").addEventListener("click", saveWaveform);
+  byId("capture-screen").addEventListener("click", captureScreen);
   resourceSelect.addEventListener("change", () => {
     state.resource = resourceSelect.value;
     state.acquisitionState = "unknown";

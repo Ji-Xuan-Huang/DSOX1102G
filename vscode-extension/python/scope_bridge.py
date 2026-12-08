@@ -100,6 +100,11 @@ def _execute(
             _read_string(payload, "resource"),
             channels,
         )
+    if command == "capture_screen":
+        return application.capture_screen(
+            _read_string(payload, "backend"),
+            _read_string(payload, "resource"),
+        )
     raise ValueError(f"Unsupported bridge command: {command}")
 
 

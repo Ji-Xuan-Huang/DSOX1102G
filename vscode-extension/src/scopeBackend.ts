@@ -95,5 +95,6 @@ export interface ScopeBackend {
     resource: string,
     channels: Channel[],
   ): Promise<WaveformData>;
+  captureScreen(backend: string, resource: string): Promise<string>;
   dispose(): void;
 }

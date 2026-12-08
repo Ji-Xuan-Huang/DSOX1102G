@@ -29,7 +29,7 @@ the same canvas and waveform data path.
 | Trigger | Read / Apply, CH1 or CH2, rising or falling slope, level in volts | Reads or applies basic edge-trigger settings. Applying settings selects Edge mode and asks for confirmation before writing to the instrument. |
 | Vertical and horizontal scale | Channel selector, V/div, s/div, Read / Apply | Reads and applies the selected channel scale and timebase. Applying settings asks for confirmation. |
 | Measurements | Channel selector, Read measurements | Reads Vpp and frequency for CH1 or CH2. |
-| Waveform | Channel selector, Fetch, Start live, Save CSV, Pop Out | Fetches selected channels, periodically refreshes while live mode is active, exports captured samples, or moves the plot into a separate editor. |
+| Waveform | Display selector (defaults to Both), Fetch, Start live, Save CSV, Capture screen, Pop Out | Fetches the selected channel or both channels, periodically refreshes while live mode is active, exports captured samples or the instrument display as PNG, or moves the plot into a separate editor. |
 | Diagnostics | Expandable instrument status | Reads channel scales, timebase, instrument identity/resource, and one instrument error-queue entry. |
 
 ### Planned controls shown as previews
@@ -39,6 +39,16 @@ visual previews. Period and RMS measurement tiles are also previews. The
 Acquire panel's acquisition type and average count are previews. These controls
 do not send commands yet. Their presence describes the planned layout, not
 implemented behavior.
+
+### Screen capture
+
+**Capture screen** is beside **Save CSV** in the Waveform toolbar. On a physical
+VISA instrument, the extension asks for a local PNG path, queries
+`:DISPlay:DATA? PNG, COLor`, reads the IEEE definite-length binary block, and
+saves the decoded PNG. Cancelling the save dialog sends no SCPI command. This
+captures the physical instrument display; **Save CSV** exports fetched sample
+data, and the Webview plot is a separate rendering. Demo mode reports that no
+physical instrument display is available.
 
 ### Trigger command coverage
 

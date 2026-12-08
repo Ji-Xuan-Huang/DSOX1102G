@@ -5,6 +5,7 @@ from typing import Optional, Protocol
 
 from scope_service import (
     AppliedScopeSettings,
+    ScreenCapture,
     ScopeMeasurements,
     ScopeService,
     ScopeSettings,
@@ -70,6 +71,9 @@ class ScopeServicePort(Protocol):
         resource: str,
         channels: Sequence[str],
     ) -> WaveformData:
+        ...
+
+    def capture_screen(self, backend: str, resource: str) -> ScreenCapture:
         ...
 
 
@@ -215,6 +219,9 @@ class ScopeApplication:
         for channel in channels:
             self._validate_channel(channel)
         return self.scope_service.fetch_waveform(backend, resource, channels)
+
+    def capture_screen(self, backend: str, resource: str) -> ScreenCapture:
+        return self.scope_service.capture_screen(backend, resource)
 
     @staticmethod
     def _validate_channel(channel: str) -> None:

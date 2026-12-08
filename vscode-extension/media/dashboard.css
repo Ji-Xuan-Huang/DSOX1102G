@@ -88,6 +88,7 @@ input:disabled, select:disabled { opacity: .62; cursor: not-allowed; }
 .legend-dot.ch1, .ch1-swatch { background: var(--channel-1); }
 .legend-dot.ch2, .ch2-swatch { background: var(--channel-2); }
 .waveform-popout-notice { color: var(--muted); font-size: 11px; }
+.plot-card.is-detached #waveform-canvas, .plot-card.is-detached .plot-legend { display: none; }
 .measurement-dock { padding: 12px; }
 .dock-heading { justify-content: space-between; gap: 12px; margin-bottom: 10px; }
 .measurement-actions { gap: 7px; }

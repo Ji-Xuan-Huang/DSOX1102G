@@ -187,6 +187,14 @@ export class DemoScopeBackend implements ScopeBackend {
     };
   }
 
+  async captureScreen(backend: string, resource: string): Promise<string> {
+    this.assertBackend(backend);
+    this.assertResource(resource);
+    throw new Error(
+      "Screen capture requires a physical oscilloscope; Demo mode has no instrument display.",
+    );
+  }
+
   dispose(): void {}
 
   private assertBackend(backend: string): void {

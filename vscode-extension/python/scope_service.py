@@ -1,4 +1,5 @@
 from collections.abc import Callable, Sequence
+from base64 import b64encode
 from dataclasses import dataclass
 from typing import Protocol, TypeVar, cast
 
@@ -76,6 +77,11 @@ class WaveformData:
     channels: dict[str, ChannelWaveform]
     timebase_scale: float
     time_position: float
+
+
+@dataclass(frozen=True)
+class ScreenCapture:
+    image_base64: str
 
 
 @dataclass(frozen=True)
@@ -318,6 +324,20 @@ class ScopeService:
             finally:
                 instrument.write(f":WAVeform:SOURce {previous_source}")
                 instrument.write(f":WAVeform:FORMat {previous_format}")
+
+        return self.run_with_instrument(backend, resource, operation)
+
+    def capture_screen(self, backend: str, resource: str) -> ScreenCapture:
+        def operation(instrument: VisaInstrument) -> ScreenCapture:
+            image_bytes = instrument.query_binary_values(
+                ":DISPlay:DATA? PNG, COLor",
+                datatype="B",
+                container=list,
+                header_fmt="ieee",
+            )
+            if not image_bytes:
+                raise ValueError("The oscilloscope returned an empty screen image.")
+            return ScreenCapture(b64encode(bytes(image_bytes)).decode("ascii"))
 
         return self.run_with_instrument(backend, resource, operation)
 

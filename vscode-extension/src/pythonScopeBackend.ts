@@ -210,6 +210,14 @@ export class PythonScopeBackend implements ScopeBackend {
     };
   }
 
+  async captureScreen(backend: string, resource: string): Promise<string> {
+    const data = asRecord(
+      await this.request("capture_screen", { backend, resource }),
+      "screen capture",
+    );
+    return asString(data.image_base64, "screen image data");
+  }
+
   dispose(): void {
     this.disposed = true;
     this.failAll(new Error("VISA bridge was closed."));
