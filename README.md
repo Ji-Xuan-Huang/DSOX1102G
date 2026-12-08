@@ -150,7 +150,7 @@ DSOX1102G/
 | 儀器服務 | VISA 資源探索、連線、SCPI 指令和波形轉換混在舊 Tkinter app 類別中 | 集中於 `scope_service.py` 的 `ScopeService` | Python 服務層供 Extension bridge 內部使用；不提供獨立 Python UI |
 | 應用流程 | 舊 UI 方法直接選擇並呼叫儀器操作；輸入檢查也在 UI | 新增 `scope_application.py` 的 `ScopeApplication`，提供操作入口、通道與設定值驗證、量測格式化 | Extension bridge 呼叫同一個 `ScopeApplication`，由 Python 層驗證並執行操作 |
 | 獨立 Python UI | Tkinter UI 曾負責畫面、工作排程、VISA 連線與 SCPI 操作 | 歷史 UI 透過應用層操作儀器 | 已移除；使用者只透過 VS Code Extension Dashboard 和 Agent 操作 |
-| VS Code UI | 無 | 新增 Webview dashboard，含 Overview、Measurements、Settings、Waveform 分頁 | Dashboard 可切換 VISA／Demo backend；新增 Activity Bar 圖示與側欄入口，並保留命令面板；Agent 可讀取並（逐次確認後）套用設定；Waveform 支援 Pop Out／Dock |
+| VS Code UI | 無 | 單一 Webview 示波器工作台，以波形為主畫面、下方呈現量測值，並在可調整的側欄放置儀器控制。 | 保留連線、刻度、波形與量測操作；已實作 Run／Stop／Single 和基本 Edge Trigger。通道耦合／探棒、擴充量測與 Acquire 選項目前僅為 UI 預覽。 |
 | Extension backend | 無 | 有 `ScopeBackend` 介面和 `DemoScopeBackend`，僅產生模擬資料 | `PythonScopeBackend` 透過 JSON Lines 呼叫共用 Python bridge；F5 用 source bridge，安裝版用隨 VSIX 封裝的 Windows x64 EXE；Demo backend 保留；Agent 可讀取狀態、量測、設定，並在每次確認後套用通道刻度／時基 |
 | 硬體連線生命週期 | 舊 Tkinter UI 直接操作實體 VISA 儀器 | 歷史 UI 透過 Python 服務操作儀器；Extension 尚未連實體硬體 | bridge 在 Extension 工作階段期間啟動；服務目前仍為每次操作分別開啟和關閉 VISA 連線 |
 | 設定值格式 | 舊 Tkinter UI 原生處理 | Demo 使用數值資料 | 將儀器回傳的 `+1.00E+00` 等 SCPI 數字正規化，避免 HTML number input 清空欄位 |
@@ -232,7 +232,7 @@ Extension Dashboard 和 VS Code Agent 共用同一個 backend；`e2503b0` 完善
 2. **完善發行中繼資料**：目前 `vsce package` 提示缺少 `repository` 欄位及 LICENSE 檔；若要公開分發，先確認授權並補上 repository、license、發行者等資訊。
 3. **補充 bridge 失敗情境測試**：涵蓋 EXE／Python 啟動失敗、程序非預期結束、逾時、缺少 VISA runtime 和儀器拔除。
 4. **擴大平台支援前建立各平台產物**：目前只有 Windows x64 bridge；如要支援 macOS、Linux 或 ARM，需各自建置、封裝和實測原生 bridge，並依平台選取正確 bundle。
-5. **改善儀器識別資訊**：目前 Overview 的「Instrument identity」顯示 VISA resource address；可考慮讀取並顯示儀器的 `*IDN?` 回應。
+5. **Improve instrument identity:** The expandable Diagnostics panel currently shows the selected VISA resource; consider querying `*IDN?` and displaying the instrument response.
 6. **依實測評估即時波形效率**：目前服務每次操作都重新建立和關閉 VISA 連線；若更新頻率或效能不足，再考慮長連線或工作階段管理。
 
 ## 驗證狀態
@@ -264,3 +264,12 @@ DSOX1102G 的 Programmer Guide 與 SCPI 命令文件已整理在 [`docs/scpi/`](
 - [功能導覽](docs/scpi/DSOX1102G_SCPI_Function_Guide.md)：依操作功能分類，方便快速查找。
 - [完整 SCPI 命令參考](docs/scpi/DSOX1102G_SCPI_Commands.md)：命令語法、參數與回傳資訊，適合 Agent 查詢。
 - [原始 Programmer Guide PDF](docs/scpi/9018-07554.pdf)
+
+
+## 目前的 Webview 儀表板
+
+目前 Dashboard 是單一 Webview 示波器工作台：波形是主要畫面，量測值放在下方，儀器控制則放在可調整的右側欄。編輯器變窄時，控制欄會移到波形與量測區下方。空白波形 Canvas 在儀表板開啟時就會繪製低對比格線。
+
+目前已實作 Run／Stop／Single（`:RUN`、`:STOP`、`:SINGle`）、基本 Edge Trigger 來源／沿向／電平、通道與時基刻度、Vpp／頻率讀取、波形擷取／即時更新／CSV 匯出，以及 Pop Out／Dock。套用 Trigger 設定前會顯示確認視窗，並將觸發模式切換為 Edge。擷取狀態文字表示最近送出的命令；介面不會持續輪詢儀器的實際狀態。
+
+通道顯示／耦合／探棒控制、Period／RMS 量測卡，以及 Acquire 類型／平均次數控制仍是停用的 UI 預覽。詳細操作、SCPI 範圍、限制與驗證紀錄，請參閱 [vscode-extension/README.md](vscode-extension/README.md)。目前工作目錄的變更尚未打包成新 VSIX；完成版本標記與封裝前，套件版本仍為 `0.1.5`。

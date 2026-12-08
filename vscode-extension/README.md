@@ -1,7 +1,81 @@
 # DSOX1102G Scope Tools Extension
 
 This VS Code Extension opens a Webview dashboard for oscilloscope status,
-measurements, settings, and waveform display.
+measurements, settings, waveform display, acquisition controls, and basic edge
+trigger settings. Run, Stop, and Single send the corresponding SCPI acquisition
+command to the selected physical instrument. Trigger controls read or apply
+the edge source, slope, and level; applying them selects Edge trigger mode.
+Demo mode simulates these controls without hardware.
+
+## Dashboard layout and current scope
+
+The dashboard is a single oscilloscope workbench rather than a set of separate
+Overview, Measurements, Settings, and Waveform tabs. The waveform occupies the
+main area, measurements sit below it, and instrument controls sit in a right
+rail. When the editor becomes narrow, the rail moves below the waveform and
+measurements. The connection selector and acquisition toolbar remain at the top.
+
+The empty waveform canvas draws its grid as soon as the dashboard opens. The
+grid uses a low contrast color so captured signals remain visually prominent.
+Fetching a waveform, live updates, CSV export, and Pop Out/Dock continue to use
+the same canvas and waveform data path.
+
+### Available now
+
+| Area | Dashboard controls | Behavior |
+| --- | --- | --- |
+| Connection | VISA backend, instrument resource, refresh | Selects the instrument used by the dashboard. The header identifies VISA or Demo mode. |
+| Acquisition | Run, Stop, Single | Sends `:RUN`, `:STOP`, or `:SINGle` to the selected physical instrument. Demo mode simulates the command. The status text reports the last command sent; it does not poll the instrument's live acquisition state. |
+| Trigger | Read / Apply, CH1 or CH2, rising or falling slope, level in volts | Reads or applies basic edge-trigger settings. Applying settings selects Edge mode and asks for confirmation before writing to the instrument. |
+| Vertical and horizontal scale | Channel selector, V/div, s/div, Read / Apply | Reads and applies the selected channel scale and timebase. Applying settings asks for confirmation. |
+| Measurements | Channel selector, Read measurements | Reads Vpp and frequency for CH1 or CH2. |
+| Waveform | Channel selector, Fetch, Start live, Save CSV, Pop Out | Fetches selected channels, periodically refreshes while live mode is active, exports captured samples, or moves the plot into a separate editor. |
+| Diagnostics | Expandable instrument status | Reads channel scales, timebase, instrument identity/resource, and one instrument error-queue entry. |
+
+### Planned controls shown as previews
+
+The channel cards show display toggles, coupling, and probe ratio as disabled
+visual previews. Period and RMS measurement tiles are also previews. The
+Acquire panel's acquisition type and average count are previews. These controls
+do not send commands yet. Their presence describes the planned layout, not
+implemented behavior.
+
+### Trigger command coverage
+
+The current Trigger panel supports internal edge triggering on CH1 or CH2 with
+positive or negative slope:
+
+- Read: `:TRIGger:MODE?`, `:TRIGger:EDGE:SOURce?`,
+  `:TRIGger:EDGE:SLOPe?`, and `:TRIGger:EDGE:LEVel? CHANnel<n>`.
+- Apply: `:TRIGger:MODE EDGE`, `:TRIGger:EDGE:SOURce CHANnel<n>`,
+  `:TRIGger:EDGE:SLOPe POSitive|NEGative`, and
+  `:TRIGger:EDGE:LEVel <level>`.
+
+External/line sources, alternate/either slopes, and non-edge trigger types are
+outside this first implementation. A read that encounters a source or slope
+the panel cannot represent reports an error rather than silently changing it.
+Applying the panel's values deliberately switches the instrument to Edge mode.
+
+### Acquisition command behavior
+
+Run, Stop, and Single each open a VISA session for the selected resource, send
+one SCPI command, and close the session. The Webview updates its display after
+the bridge accepts the command. It does not query a separate acquisition-state
+register, so the status means “command sent,” not a continuously verified
+instrument state. Single-shot acquisition may finish on the instrument while
+the dashboard continues to show that the Single command was sent.
+
+The Trigger Apply flow uses the existing settings confirmation dialog. Run,
+Stop, and Single are direct transport controls and do not show that settings
+confirmation dialog.
+
+### Development verification
+
+The current workspace changes have been checked with `npm run compile`, Python
+syntax compilation for the bridge/application/service, and `git diff --check`.
+The physical Run/Stop/Single and Trigger write flows have not been exercised on
+hardware as part of this change. Use the Demo mode to inspect the controls
+without sending SCPI commands to an instrument.
 
 The Extension supports two modes:
 
@@ -59,7 +133,7 @@ The Extension adds a DSOX1102G icon to the Activity Bar. Select it, then use
 **Open Scope Dashboard** in the Scope Tools side view. The existing command
 palette entry remains available.
 
-In the dashboard's **Waveform** tab, select **Pop Out** to open a larger
+In the dashboard's **Waveform** panel, select **Pop Out** to open a larger
 waveform editor beside the dashboard. The detached view follows waveform
 captures and live updates initiated from the dashboard. Select **Dock** in
 either view, or close the detached editor, to return the plot to the dashboard.
