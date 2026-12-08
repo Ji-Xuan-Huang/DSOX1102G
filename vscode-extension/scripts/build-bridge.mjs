@@ -6,6 +6,7 @@ import { spawnSync } from "node:child_process";
 const scriptDirectory = dirname(fileURLToPath(import.meta.url));
 const extensionDirectory = resolve(scriptDirectory, "..");
 const repositoryDirectory = resolve(extensionDirectory, "..");
+const pythonDirectory = join(extensionDirectory, "python");
 const buildDirectory = join(repositoryDirectory, "build", "pyinstaller");
 const bridgeName = "dsox1102g-scope-bridge";
 const pythonPath =
@@ -48,9 +49,9 @@ const buildResult = spawnSync(
     join(buildDirectory, "work"),
     "--specpath",
     join(buildDirectory, "spec"),
-    join(repositoryDirectory, "scope_bridge.py"),
+    join(pythonDirectory, "scope_bridge.py"),
   ],
-  { cwd: repositoryDirectory, stdio: "inherit", windowsHide: true },
+  { cwd: pythonDirectory, stdio: "inherit", windowsHide: true },
 );
 if (buildResult.error) {
   throw buildResult.error;
