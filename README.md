@@ -1,4 +1,6 @@
-# 示波器程式架構比較
+# DSOX1102G VS Code Extension 與 Agent
+
+本專案唯一提供的使用入口是 **VS Code Extension Dashboard** 與 **VS Code Chat/Agent**。獨立的 Tkinter Python UI 和 VISA 測試小程式已移除。Python bridge、應用層和 VISA 服務仍是 Extension 連接實體儀器的內部實作，不是獨立的使用入口。
 
 ## 系統架構
 
@@ -9,7 +11,6 @@ flowchart TB
 
     subgraph interfaces["介面層"]
       direction LR
-      tkinter["Tkinter UI<br/>visa_scope_tools.py"]
       dashboard["VS Code Dashboard<br/>Webview：狀態、量測、設定、波形"]
       agent["VS Code Chat / Agent<br/>Language Model Tools"]
     end
@@ -32,7 +33,6 @@ flowchart TB
       visa["PyVISA / VISA runtime"]
     end
 
-    tkinter --> application
     dashboard --> host
     agent --> host
     host --> agentRead
@@ -50,7 +50,7 @@ flowchart TB
   visa <-->|VISA / SCPI| instrument
 ```
 
-Tkinter 與 VS Code 的 VISA 模式共用 Python 應用層和服務層；VS Code Demo 模式只使用模擬資料。開發中的 Extension 以 Python interpreter 啟動 source bridge，已安裝的 Windows x64 VSIX 則使用隨套件附上的 bridge EXE。Agent 的讀取／設定工具透過 VISA backend 操作目前選取的實體儀器，設定寫入會在每次呼叫前要求確認。
+Dashboard 和 Agent 共用 Extension backend；VISA 模式透過 Python bridge、應用層和 VISA 服務操作實體儀器，Demo 模式則使用模擬資料。開發中的 Extension 以 Python interpreter 啟動 source bridge，已安裝的 Windows x64 VSIX 則使用隨套件附上的 bridge EXE。Agent 的讀取／設定工具透過 VISA backend 操作目前選取的實體儀器，設定寫入會在每次呼叫前要求確認。
 
 ## 比較範圍
 
@@ -70,7 +70,7 @@ Tkinter 與 VS Code 的 VISA 模式共用 Python 應用層和服務層；VS Code
 
 VSIX `0.1.5` 加入 Waveform Pop Out／Dock 編輯器面板，以及 Agent 套用示波器設定的工具；設定寫入工具已完成編譯，實機確認測試狀態見「驗證狀態」。
 
-`84e618f` 將儀器功能從 Tkinter UI 拆出，並新增使用模擬資料的 VS Code Extension。`f20b9cf` 加入 Extension Host 到 Python 的 JSON Lines 橋接；`e2503b0` 加入 Windows x64 bridge 的可重複打包流程、明確區分 F5 與安裝版 runtime，並增加 Activity Bar／側欄 Dashboard 入口。
+`84e618f` 將儀器功能拆出為共用服務層，並新增使用模擬資料的 VS Code Extension。`f20b9cf` 加入 Extension Host 到 Python 的 JSON Lines 橋接；`e2503b0` 加入 Windows x64 bridge 的可重複打包流程、明確區分 F5 與安裝版 runtime，並增加 Activity Bar／側欄 Dashboard 入口。早期提交中的 Tkinter UI 僅屬歷史，不再是本專案的使用入口。
 
 ### VSIX 版本概述
 
@@ -78,51 +78,22 @@ VSIX `0.1.5` 加入 Waveform Pop Out／Dock 編輯器面板，以及 Agent 套�
 
 ## 架構總覽
 
-### 前一版
-
-```text
-使用者
-  │
-  ▼
-visa_scope_tools.py
-  ├─ Tkinter 視窗、分頁與元件狀態
-  ├─ 操作流程與輸入驗證
-  ├─ 背景執行緒、結果佇列與錯誤對話框
-  ├─ PyVISA 資源探索、連線開啟與關閉
-  ├─ SCPI 查詢與設定
-  ├─ 波形資料轉換與繪圖
-  └─ CSV 匯出
-```
-
-儀器通訊和 UI 事件處理都在 `ScopeToolsApp` 中。功能雖然可用，但其他介面若要重用儀器操作，容易需要複製既有邏輯或直接依賴 Tkinter 程式。
+原始版本曾以 Tkinter Python UI 操作示波器；該 UI 已移除，僅保留於程式歷史中，不再隨專案提供。
 
 ### 分層與 Demo 版（`84e618f`）
 
 ```text
-Tkinter UI
-  │
-  ▼
-ScopeApplication（共用操作入口與部分驗證）
-  │
-  ▼
-ScopeService（VISA、SCPI、波形擷取與轉換）
-  │
-  ▼
-示波器
-
 VS Code Extension
   ├─ Extension Host（命令、Webview 訊息與檔案存取）
   ├─ Webview（HTML/CSS/JavaScript dashboard）
   └─ DemoScopeBackend（模擬資料；尚未連到 Python 或實體示波器）
 ```
 
-此版本的 Python 與 Extension 是兩條分開的執行路徑：Tkinter 使用 Python 應用層和服務層，Extension 則呼叫 TypeScript 模擬 backend。
+此歷史版本中，Extension 使用 TypeScript 模擬 backend。
 
 ### 目前架構（`ab2009c` 與 VSIX `0.1.5`；Agent 設定寫入須逐次確認）
 
 ```text
-Tkinter UI → ScopeApplication → ScopeService → PyVISA/VISA → 示波器
-
 VS Code Extension
   ├─ Dashboard Webview
   ├─ Waveform Webview（Pop Out 時開啟；接收 Extension Host 同步資料）
@@ -138,17 +109,51 @@ VS Code Chat/Agent
 
 F5 開發模式由 Extension Host 啟動設定的 Python interpreter 和原始 bridge；已安裝的 Windows x64 VSIX 則啟動隨套件附上的 PyInstaller onedir `.exe`。兩種 bridge 均以標準輸入／輸出的一行一筆 JSON request/response 呼叫共用的 `ScopeApplication`。Demo backend 仍可透過 `dsox1102g.connectionMode` 切換；預設模式為 VISA。Agent 工具需先在 Dashboard 選取 VISA backend 和資源，工具呼叫時會重新確認 backend/resource 仍存在。讀取工具不改變儀器；設定寫入工具只接受目前 Dashboard 選取的 VISA resource，並在每次呼叫前顯示通道、數值與資源的 VS Code 確認提示，未指定的設定維持原值。Waveform Pop Out 使用第二個 WebviewPanel 顯示圖表；擷取仍由 Dashboard 的單一 backend 執行，資料由 Extension Host 同步至獨立面板，Dock 或關閉面板即可返回 Dashboard。
 
+## 專案目錄結構與 F5 開發
+
+```text
+DSOX1102G/
+├── .vscode/
+│   ├── launch.json             # 根目錄的 F5 Extension Host 啟動設定
+│   ├── settings.json           # 開發模式 Python interpreter 路徑
+│   └── tasks.json              # F5 前自動編譯 Extension
+├── build/
+│   └── pyinstaller/            # Python bridge 打包產物
+├── vscode-extension/
+│   ├── bin/win32-x64/          # Windows x64 bridge bundle
+│   ├── media/                  # Dashboard 與 Waveform Webview 資源
+│   ├── python/
+│   │   ├── tests/              # Python bridge、應用層與服務層測試
+│   │   ├── scope_bridge.py
+│   │   ├── scope_application.py
+│   │   └── scope_service.py
+│   ├── scripts/build-bridge.mjs
+│   ├── src/                    # Extension Host TypeScript
+│   ├── package.json
+│   └── README.md
+└── README.md
+```
+
+### 從 repository 根目錄按 F5
+
+1. 在 `vscode-extension` 目錄執行一次 `npm install`。
+2. 用 VS Code 開啟 `DSOX1102G` repository 根目錄。
+3. 按 F5，選擇 **Run DSOX1102G Extension**。`.vscode/launch.json` 會啟動 Extension Development Host；啟動前的 task 會在 `vscode-extension` 執行 `npm run compile`。
+4. 在新開的 Extension Development Host 視窗，從 Activity Bar 開啟 DSOX1102G，再開啟 Dashboard。
+
+根目錄 `.vscode/settings.json` 將開發用 Python interpreter 設為 `.venv\Scripts\python.exe`；Extension 開發模式使用 `vscode-extension/python/scope_bridge.py`，不會使用已打包的 bridge EXE。預設連線模式為 VISA，實機操作需要 Python 相依套件與相容的 VISA runtime/backend；若只需試用介面，可在 Extension Development Host 將 `dsox1102g.connectionMode` 設為 `demo`。
+
 ## 主要差異
 
 | 面向 | 原始版 | 分層與 Demo 版（`84e618f`） | 目前版（`ab2009c`） |
 |---|---|---|---|
-| 儀器服務 | VISA 資源探索、連線、SCPI 指令和波形轉換混在 Tkinter app 類別中 | 集中於 `scope_service.py` 的 `ScopeService` | 維持共用服務層；Tkinter 和 Extension 都可透過它操作儀器 |
-| 應用流程 | UI 方法直接選擇並呼叫儀器操作；輸入檢查也在 UI | 新增 `scope_application.py` 的 `ScopeApplication`，提供操作入口、通道與設定值驗證、量測格式化 | Extension bridge 呼叫同一個 `ScopeApplication`，由 Python 層驗證並執行操作 |
-| Tkinter UI | 同時負責 UI、工作排程、VISA 連線與 SCPI 操作 | 負責畫面、使用者確認、背景工作的 UI 協調和呈現；儀器操作透過應用層呼叫 | 維持分層呼叫方式 |
+| 儀器服務 | VISA 資源探索、連線、SCPI 指令和波形轉換混在舊 Tkinter app 類別中 | 集中於 `scope_service.py` 的 `ScopeService` | Python 服務層供 Extension bridge 內部使用；不提供獨立 Python UI |
+| 應用流程 | 舊 UI 方法直接選擇並呼叫儀器操作；輸入檢查也在 UI | 新增 `scope_application.py` 的 `ScopeApplication`，提供操作入口、通道與設定值驗證、量測格式化 | Extension bridge 呼叫同一個 `ScopeApplication`，由 Python 層驗證並執行操作 |
+| 獨立 Python UI | Tkinter UI 曾負責畫面、工作排程、VISA 連線與 SCPI 操作 | 歷史 UI 透過應用層操作儀器 | 已移除；使用者只透過 VS Code Extension Dashboard 和 Agent 操作 |
 | VS Code UI | 無 | 新增 Webview dashboard，含 Overview、Measurements、Settings、Waveform 分頁 | Dashboard 可切換 VISA／Demo backend；新增 Activity Bar 圖示與側欄入口，並保留命令面板；Agent 可讀取並（逐次確認後）套用設定；Waveform 支援 Pop Out／Dock |
 | Extension backend | 無 | 有 `ScopeBackend` 介面和 `DemoScopeBackend`，僅產生模擬資料 | `PythonScopeBackend` 透過 JSON Lines 呼叫共用 Python bridge；F5 用 source bridge，安裝版用隨 VSIX 封裝的 Windows x64 EXE；Demo backend 保留；Agent 可讀取狀態、量測、設定，並在每次確認後套用通道刻度／時基 |
-| 硬體連線生命週期 | Tkinter 直接操作實體 VISA 儀器 | Tkinter 透過 Python 服務操作儀器；Extension 尚未連實體硬體 | bridge 在 Extension 工作階段期間啟動；服務目前仍為每次操作分別開啟和關閉 VISA 連線 |
-| 設定值格式 | Tkinter 原生處理 | Demo 使用數值資料 | 將儀器回傳的 `+1.00E+00` 等 SCPI 數字正規化，避免 HTML number input 清空欄位 |
+| 硬體連線生命週期 | 舊 Tkinter UI 直接操作實體 VISA 儀器 | 歷史 UI 透過 Python 服務操作儀器；Extension 尚未連實體硬體 | bridge 在 Extension 工作階段期間啟動；服務目前仍為每次操作分別開啟和關閉 VISA 連線 |
+| 設定值格式 | 舊 Tkinter UI 原生處理 | Demo 使用數值資料 | 將儀器回傳的 `+1.00E+00` 等 SCPI 數字正規化，避免 HTML number input 清空欄位 |
 | 測試與實機驗證 | 沒有這次新增的服務／應用層單元測試 | 新增假 VISA 儀器及應用層測試；12 個 Python 測試通過 | 16 個 Python 測試通過；VSIX `0.1.3` 已驗證封裝 bridge、Activity Bar，並在實機驗證狀態、量測、波形、設定讀回與套用 |
 
 ## VSIX 打包版本沿革
@@ -175,7 +180,7 @@ F5 開發模式由 Extension Host 啟動設定的 Python interpreter 和原始 b
 
 ## 目前各層的責任
 
-### `scope_service.py`：硬體服務層
+### `vscode-extension/python/scope_service.py`：硬體服務層
 
 - 使用 PyVISA 列舉 backend 和 VISA 資源。
 - 為每個操作開啟儀器連線、設定 timeout，完成後關閉儀器與 ResourceManager。
@@ -185,23 +190,14 @@ F5 開發模式由 Extension Host 啟動設定的 Python interpreter 和原始 b
 
 目前服務採取**每次操作各自開啟並關閉連線**的方式，並非持續保持一條儀器連線。
 
-### `scope_application.py`：應用流程層
+### `vscode-extension/python/scope_application.py`：應用流程層
 
 - 提供可由介面呼叫的操作入口。
 - 驗證通道、設定數值和波形通道選擇。
 - 將設定輸入整理成 `SettingsChange`，再交給服務套用。
 - 提供量測值的共用格式化規則。
 
-它不建立 Tkinter 視窗，也不直接送出 SCPI 指令。對話框等互動仍由各 UI 決定。
-
-### `visa_scope_tools.py`：Tkinter UI
-
-- 建立連線面板、分頁、輸入欄位、按鈕和波形畫布。
-- 讓儀器工作在背景執行，並把完成結果更新到 Tkinter 元件。
-- 顯示確認／錯誤對話框、繪圖及匯出 CSV。
-- 透過 `ScopeApplication` 呼叫儀器操作，不直接匯入 PyVISA 或發送 SCPI。
-
-因此這個檔案仍然較長：目前的 Tkinter 各分頁、繪圖和互動程式碼仍集中在同一個 UI 類別；硬體層分離不會自動把 UI 模組拆小。
+它不建立使用者介面，也不直接送出 SCPI 指令；互動由 VS Code Extension Dashboard 和 Agent 負責。
 
 ### `vscode-extension/`：VS Code Extension
 
@@ -212,29 +208,27 @@ F5 開發模式由 Extension Host 啟動設定的 Python interpreter 和原始 b
 - `src/pythonScopeBackend.ts` 啟動 bridge 子程序，管理 JSON Lines 請求、回應、逾時和程序結束。
 - `src/scopeAgentTools.ts` 註冊 VS Code Language Model Tools，可讀取狀態、量測和設定，也可套用通道垂直刻度和／或水平時基。設定寫入每次呼叫都顯示含 VISA resource 與變更值的確認提示，確認後重新檢查目標資源；未指定的設定先讀回並保持原值。
 - `media/waveformChart.js` 提供 Dashboard 與獨立 Waveform Webview 共用的 canvas 繪圖；Waveform 獨立面板只接收 Dashboard 擷取後的資料，不另開儀器操作路徑。
-- `scope_bridge.py` 將 bridge 命令轉交 `ScopeApplication`，並序列化結果；診斷輸出送到 stderr，stdout 保留給協定訊息。
+- `python/scope_bridge.py` 將 bridge 命令轉交 `ScopeApplication`，並序列化結果；診斷輸出送到 stderr，stdout 保留給協定訊息。
 - `src/demoBackend.ts` 保留模擬狀態、量測、設定及波形資料。
 - `media/dashboard.js` 與 `media/dashboard.css` 負責 Webview 的互動和呈現。
-- `scripts/copy-python.mjs` 在編譯時把 bridge 與共用 Python 模組複製到 Extension 資源。
-- `scripts/build-bridge.mjs` 使用 PyInstaller 建立 onedir Windows x64 bridge，並把 bundle staging 到 Extension 的 `bin/win32-x64/`。
+- `python/` 保存 Extension 內部 bridge、服務、應用層和測試；`scripts/build-bridge.mjs` 使用 PyInstaller 建立 onedir Windows x64 bridge，並把 bundle staging 到 Extension 的 `bin/win32-x64/`。
 
 VISA 模式是預設值；安裝版透過內附 bridge EXE 和系統 VISA runtime 存取實機。Demo 模式明確標示為模擬資料，不會連接或修改實體儀器。對實機套用設定前，Webview 會要求使用者確認。讀取／套用後，SCPI 數字格式會先轉為 HTML number input 可接受的普通數值字串。
 
 ## 對「操作行為一致」的實際進度
 
-在 `f20b9cf` 後，兩種 UI 已共用 Python 應用層和服務層，Extension 透過 bridge 使用相同的操作流程；`e2503b0` 則完善安裝版／開發版的 bridge 選擇和 Extension 入口：
+Extension Dashboard 和 VS Code Agent 共用同一個 backend；`e2503b0` 完善安裝版／開發版的 bridge 選擇和 Extension 入口：
 
-1. Tkinter 呼叫 Python `ScopeApplication`。
-2. VS Code Extension 的 VISA backend 經 JSON Lines bridge 呼叫 Python `ScopeApplication`。
-3. Demo 模式仍由 TypeScript `DemoScopeBackend` 提供模擬資料。
-4. Extension Host 會檢查訊息資料型別，Python 應用層負責通道和設定值等操作規則；Webview 另有表單即時檢查。
-5. 已提交的 VS Code Agent 工具可讀取狀態、量測和設定；目前工作目錄另加入可套用通道刻度／時基的工具，需逐次確認後才寫入目前 Dashboard 選取的 VISA 儀器。
+1. VS Code Extension 的 VISA backend 經 JSON Lines bridge 呼叫 Python `ScopeApplication`。
+2. Demo 模式由 TypeScript `DemoScopeBackend` 提供模擬資料。
+3. Extension Host 會檢查訊息資料型別，Python 應用層負責通道和設定值等操作規則；Webview 另有表單即時檢查。
+4. VS Code Agent 工具可讀取狀態、量測和設定，也可在逐次確認後套用通道刻度／時基至目前 Dashboard 選取的 VISA 儀器。
 
 手動實機驗證已確認 Extension 可讀取狀態、量測和波形，也能套用設定並讀回結果。這表示實體硬體路徑已接通；但錯誤復原、連線中斷等情境仍可再補自動化整合測試。
 
 ## 下一階段修改方向
 
-1. **在乾淨 Windows x64 環境驗證 VSIX**：使用者機器不複製 repo／`.venv`，安裝 `0.1.4`，分別測 Demo 和實機連線；實機測試需安裝相容 VISA runtime。
+1. **在乾淨 Windows x64 環境驗證 VSIX**：使用者機器不複製 repo／`.venv`，安裝最新版 `0.1.5`，分別測 Demo 和實機連線；實機測試需安裝相容 VISA runtime，並驗證 Agent 設定寫入的逐次確認及寫入後讀回結果。
 2. **完善發行中繼資料**：目前 `vsce package` 提示缺少 `repository` 欄位及 LICENSE 檔；若要公開分發，先確認授權並補上 repository、license、發行者等資訊。
 3. **補充 bridge 失敗情境測試**：涵蓋 EXE／Python 啟動失敗、程序非預期結束、逾時、缺少 VISA runtime 和儀器拔除。
 4. **擴大平台支援前建立各平台產物**：目前只有 Windows x64 bridge；如要支援 macOS、Linux 或 ARM，需各自建置、封裝和實測原生 bridge，並依平台選取正確 bundle。

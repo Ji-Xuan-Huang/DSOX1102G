@@ -1,0 +1,17 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Run DSOX1102G Extension",
+      "type": "extensionHost",
+      "request": "launch",
+      "preLaunchTask": "npm: compile extension",
+      "args": [
+        "--extensionDevelopmentPath=${workspaceFolder}\\vscode-extension"
+      ],
+      "outFiles": [
+        "${workspaceFolder}\\vscode-extension\\dist\\**\\*.js"
+      ]
+    }
+  ]
+}

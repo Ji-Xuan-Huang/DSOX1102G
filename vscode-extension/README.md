@@ -6,24 +6,34 @@ measurements, settings, and waveform display.
 The Extension supports two modes:
 
 - **VISA** (default): starts the bundled Windows x64 bridge executable, which
-  calls the shared `ScopeApplication` and `ScopeService` used by the Tkinter UI.
+  calls the internal `ScopeApplication` and `ScopeService`.
 - **Demo**: uses simulated data only and does not communicate with a physical
   instrument.
 
 ## Development
 
 1. Install Node.js/npm, Python, and a VISA runtime/backend that can access the
-   oscilloscope.
+   oscilloscope. Python is used for local bridge development and packaging;
+   the installed Extension bundles its runtime.
 2. From the repository root, install the Python build dependencies:
 
    ```powershell
-   .\.venv\Scripts\python.exe -m pip install -r requirements-build.txt
+   .\.venv\Scripts\python.exe -m pip install -r vscode-extension\python\requirements-build.txt
    ```
 
-3. Open `vscode-extension` in VS Code and run `npm install`.
-4. Run `npm run compile`, then press F5 to launch the Extension Development
+3. In `vscode-extension`, run `npm install`.
+4. Open the repository root in VS Code and press F5. The workspace launch
+   configuration compiles the Extension and starts the Extension Development
    Host. The development host always uses the configured Python interpreter
-   and source bridge, even if a packaged executable is present.
+   and source bridge in `python`, even if a packaged executable is present.
+   Alternatively, open `vscode-extension` directly and run `npm run compile`
+   before using its launch configuration.
+
+Run the Python bridge tests from the repository root:
+
+```powershell
+python -m unittest discover -s vscode-extension\python -v
+```
 
 ## Build and install a Windows x64 VSIX
 
@@ -34,9 +44,9 @@ npm install
 npm run package:vsix
 ```
 
-The package script builds the bridge with PyInstaller, stages the complete
-onedir bundle under `bin/win32-x64`, compiles the Extension, and creates a
-Windows x64 `.vsix` package. The build Python defaults to the repository
+The package script builds `python\scope_bridge.py` with PyInstaller, stages the
+complete onedir bundle under `bin/win32-x64`, compiles the Extension, and
+creates a Windows x64 `.vsix` package. The build Python defaults to the repository
 `.venv`; set `DSOX_PYTHON` to use another 64-bit Python interpreter.
 
 In VS Code, install the generated `.vsix` using **Extensions: Install from
@@ -79,8 +89,11 @@ If the selected VISA resource is not already known in the conversation, the
 Agent should read the scope status first. Check the VS Code confirmation prompt
 carefully before approving the instrument change.
 
-The `dsox1102g.pythonPath` and `dsox1102g.bridgePath` settings are development
-fallbacks; the packaged Windows x64 Extension launches its bundled executable.
+The `dsox1102g.pythonPath` and `dsox1102g.bridgePath` settings are only for the
+Extension Development Host; the packaged Windows x64 Extension launches its
+bundled executable. The Python bridge source and tests live under
+`vscode-extension/python`; it is an internal Extension component, not a
+standalone Python UI or CLI.
 
 Bridge diagnostics are available from **View → Output**, then select
 **DSOX1102G VISA Bridge**. The bridge uses standard input/output for JSON

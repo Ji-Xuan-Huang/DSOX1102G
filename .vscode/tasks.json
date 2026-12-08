@@ -1,0 +1,18 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "type": "shell",
+      "command": "npm.cmd",
+      "args": [
+        "run",
+        "compile"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}\\vscode-extension"
+      },
+      "problemMatcher": "$tsc",
+      "label": "npm: compile extension"
+    }
+  ]
+}
