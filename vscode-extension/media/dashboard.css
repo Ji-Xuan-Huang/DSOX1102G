@@ -9,12 +9,19 @@
   --primary-bg: var(--vscode-button-background, #0e639c);
   --primary-fg: var(--vscode-button-foreground, #fff);
   --primary-hover: var(--vscode-button-hoverBackground, #1177bb);
-  --plot-background: var(--vscode-editor-background, #1e1e1e);
-  --plot-grid: color-mix(in srgb, var(--vscode-foreground, #ccc) 10%, transparent);
+  --plot-background: #000000;
+  --plot-grid: rgba(220, 220, 220, 0.2);
+  --plot-label: #d2d2d2;
   --warning: var(--vscode-editorWarning-foreground, #cca700);
   --error: var(--vscode-errorForeground, #f48771);
-  --channel-1: #e0bd43;
-  --channel-2: #42a9d5;
+  --channel-1: #ffff00;
+  --channel-2: #00ff00;
+}
+
+body.waveform-light {
+  --plot-background: #ffffff;
+  --plot-grid: rgba(0, 0, 0, 0.16);
+  --plot-label: #333333;
 }
 
 * { box-sizing: border-box; }

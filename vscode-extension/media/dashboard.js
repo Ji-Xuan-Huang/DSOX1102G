@@ -8,11 +8,22 @@
     busy: false,
     acquisitionState: "unknown",
     waveform: null,
+    waveformTheme: "dark",
     waveformPoppedOut: false,
     liveTimer: null,
     liveRequestActive: false,
     toastTimer: null,
   };
+  const persistedState = vscode.getState();
+  if (
+    typeof persistedState === "object" &&
+    persistedState !== null &&
+    "waveformTheme" in persistedState &&
+    (persistedState.waveformTheme === "dark" ||
+      persistedState.waveformTheme === "light")
+  ) {
+    state.waveformTheme = persistedState.waveformTheme;
+  }
 
   const byId = (id) => document.getElementById(id);
   const statusMessage = byId("status-message");
@@ -75,6 +86,25 @@
     state.toastTimer = window.setTimeout(() => {
       toast.hidden = true;
     }, 3500);
+  }
+
+  function applyWaveformTheme(syncDetachedView = false) {
+    const isDark = state.waveformTheme === "dark";
+    document.body.classList.toggle("waveform-light", !isDark);
+    const button = byId("waveform-theme-toggle");
+    button.textContent = `Background: ${isDark ? "Black" : "White"}`;
+    button.title = `Switch to ${isDark ? "white" : "black"} background`;
+    button.setAttribute("aria-pressed", String(isDark));
+    vscode.setState({ waveformTheme: state.waveformTheme });
+    drawWaveform();
+    if (syncDetachedView) {
+      void request("setWaveformTheme", { theme: state.waveformTheme }).catch(
+        (error) => {
+          const message = error instanceof Error ? error.message : String(error);
+          showToast(message, true);
+        },
+      );
+    }
   }
 
   function selectedResource() {
@@ -611,6 +641,10 @@
   byId("read-settings").addEventListener("click", readSettings);
   byId("apply-settings").addEventListener("click", applySettings);
   byId("fetch-waveform").addEventListener("click", () => fetchWaveform());
+  byId("waveform-theme-toggle").addEventListener("click", () => {
+    state.waveformTheme = state.waveformTheme === "dark" ? "light" : "dark";
+    applyWaveformTheme(true);
+  });
   byId("waveform-view-toggle").addEventListener("click", toggleWaveformView);
   byId("toggle-live").addEventListener("click", toggleLive);
   byId("save-waveform").addEventListener("click", saveWaveform);
@@ -680,6 +714,7 @@
   }
 
   updateControls();
+  applyWaveformTheme(state.waveformTheme === "light");
   drawWaveform();
   initialize();
 })();

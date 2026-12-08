@@ -29,7 +29,7 @@ the same canvas and waveform data path.
 | Trigger | Read / Apply, CH1 or CH2, rising or falling slope, level in volts | Reads or applies basic edge-trigger settings. Applying settings selects Edge mode and asks for confirmation before writing to the instrument. |
 | Vertical and horizontal scale | Channel selector, V/div, s/div, Read / Apply | Reads and applies the selected channel scale and timebase. Applying settings asks for confirmation. |
 | Measurements | Channel selector, Read measurements | Reads Vpp and frequency for CH1 or CH2. |
-| Waveform | Display selector (defaults to Both), Fetch, Start live, Save CSV, Capture screen, Pop Out | Fetches the selected channel or both channels, periodically refreshes while live mode is active, exports captured samples or the instrument display as PNG, or moves the plot into a separate editor. |
+| Waveform | Display selector (defaults to Both), black/white background toggle (defaults to black), Fetch, Start live, Save CSV, Capture screen, Pop Out | Shows CH1 in yellow and CH2 in green to match the instrument. Fetches the selected channel or both channels, periodically refreshes while live mode is active, exports captured samples or the instrument display as PNG, or moves the plot into a separate editor. |
 | Diagnostics | Expandable instrument status | Reads channel scales, timebase, instrument identity/resource, and one instrument error-queue entry. |
 
 ### Planned controls shown as previews

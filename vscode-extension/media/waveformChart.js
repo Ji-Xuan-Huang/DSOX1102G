@@ -21,6 +21,12 @@
     const foreground = getComputedStyle(document.body).getPropertyValue(
       "--plot-label",
     );
+    const channel1Color = getComputedStyle(document.body).getPropertyValue(
+      "--channel-1",
+    );
+    const channel2Color = getComputedStyle(document.body).getPropertyValue(
+      "--channel-2",
+    );
     context.fillStyle = background;
     context.fillRect(0, 0, bounds.width, bounds.height);
     if (!waveform) {
@@ -55,7 +61,7 @@
       if (!data) {
         continue;
       }
-      const color = channel === "1" ? "#d9a900" : "#31a7d8";
+      const color = channel === "1" ? channel1Color : channel2Color;
       const voltageMin = data.offset - 4 * data.scale;
       const voltageSpan = 8 * data.scale;
       context.beginPath();

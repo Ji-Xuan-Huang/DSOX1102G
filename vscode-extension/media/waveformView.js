@@ -15,6 +15,10 @@
       return;
     }
 
+    document.body.classList.toggle(
+      "waveform-light",
+      message.theme === "light",
+    );
     waveform = message.waveform ?? null;
     if (!waveform) {
       info.textContent = "No waveform loaded.";

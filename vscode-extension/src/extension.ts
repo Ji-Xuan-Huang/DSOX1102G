@@ -27,6 +27,7 @@ interface DashboardSession {
   panel: vscode.WebviewPanel;
   waveformPanel?: vscode.WebviewPanel;
   latestWaveform?: WaveformData;
+  waveformTheme: "dark" | "light";
 }
 
 export function activate(context: vscode.ExtensionContext): void {
@@ -84,7 +85,12 @@ function openDashboard(
       retainContextWhenHidden: true,
     },
   );
-  const session: DashboardSession = { context, backend, panel };
+  const session: DashboardSession = {
+    context,
+    backend,
+    panel,
+    waveformTheme: "dark",
+  };
   const panelSubscriptions: vscode.Disposable[] = [];
 
   panel.webview.onDidReceiveMessage(
@@ -301,6 +307,11 @@ async function handleDashboardRequest(
         dockWaveformPanel(session, false);
         data = { poppedOut: false };
         break;
+      case "setWaveformTheme":
+        session.waveformTheme = readWaveformTheme(message.payload);
+        await sendWaveformUpdate(session);
+        data = { theme: session.waveformTheme };
+        break;
       default:
         data = await executeCommand(session.backend, message);
         if (message.command === "fetchWaveform") {
@@ -412,8 +423,19 @@ async function sendWaveformUpdate(
   await session.waveformPanel.webview.postMessage({
     type: "waveformUpdate",
     waveform: session.latestWaveform,
+    theme: session.waveformTheme,
     origin: session.backend.mode === "demo" ? "simulated data" : "instrument",
   });
+}
+
+function readWaveformTheme(
+  payload: Record<string, unknown> | undefined,
+): "dark" | "light" {
+  const theme = readString(payload ?? {}, "theme");
+  if (theme !== "dark" && theme !== "light") {
+    throw new Error("Waveform background must be dark or light.");
+  }
+  return theme;
 }
 
 function isWebviewCommand(
@@ -823,7 +845,7 @@ function getDashboardHtml(
       <section class="scope-main" aria-label="Waveform and measurements">
         <article class="plot-card" id="plot-card">
           <div class="plot-toolbar"><div><div class="eyebrow">LIVE SIGNAL VIEW</div><h2>Waveform</h2></div><div class="wave-controls">
-            <label class="compact-field"><span>Display</span><select id="waveform-channel"><option value="1">CH1</option><option value="2">CH2</option><option value="both" selected>Both</option></select></label>
+            <label class="compact-field"><span>Display</span><select id="waveform-channel"><option value="1">CH1</option><option value="2">CH2</option><option value="both" selected>Both</option></select></label><button id="waveform-theme-toggle" class="button secondary" type="button" aria-pressed="true" title="Switch to white background">Background: Black</button>
             <button id="fetch-waveform" class="button primary">Fetch</button><button id="toggle-live" class="button secondary">Start live</button><button id="save-waveform" class="button secondary" disabled>Save CSV</button><button id="capture-screen" class="button secondary" title="Requires a physical VISA oscilloscope">Capture screen</button><button id="waveform-view-toggle" class="button secondary" type="button">Pop Out</button>
           </div></div>
           <canvas id="waveform-canvas" aria-label="Oscilloscope waveform chart"></canvas>

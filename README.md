@@ -150,7 +150,7 @@ DSOX1102G/
 | 儀器服務 | VISA 資源探索、連線、SCPI 指令和波形轉換混在舊 Tkinter app 類別中 | 集中於 `scope_service.py` 的 `ScopeService` | Python 服務層供 Extension bridge 內部使用；不提供獨立 Python UI |
 | 應用流程 | 舊 UI 方法直接選擇並呼叫儀器操作；輸入檢查也在 UI | 新增 `scope_application.py` 的 `ScopeApplication`，提供操作入口、通道與設定值驗證、量測格式化 | Extension bridge 呼叫同一個 `ScopeApplication`，由 Python 層驗證並執行操作 |
 | 獨立 Python UI | Tkinter UI 曾負責畫面、工作排程、VISA 連線與 SCPI 操作 | 歷史 UI 透過應用層操作儀器 | 已移除；使用者只透過 VS Code Extension Dashboard 和 Agent 操作 |
-| VS Code UI | 無 | 單一 Webview 示波器工作台，以波形為主畫面、下方呈現量測值，並在可調整的側欄放置儀器控制。 | 保留連線、刻度、波形與量測操作；Display 預設 Both，已實作 Run／Stop／Single、基本 Edge Trigger 與以 `:DISPlay:DATA? PNG, COLor` 擷取螢幕到本機 PNG。通道耦合／探棒、擴充量測與 Acquire 選項目前僅為 UI 預覽。 |
+| VS Code UI | 無 | 單一 Webview 示波器工作台，以波形為主畫面、下方呈現量測值，並在可調整的側欄放置儀器控制。 | 保留連線、刻度、波形與量測操作；Display 預設 Both，Waveform 可切換黑／白底，CH1 黃色、CH2 綠色；已實作 Run／Stop／Single、基本 Edge Trigger 與以 `:DISPlay:DATA? PNG, COLor` 擷取螢幕到本機 PNG。通道耦合／探棒、擴充量測與 Acquire 選項目前僅為 UI 預覽。 |
 | Extension backend | 無 | 有 `ScopeBackend` 介面和 `DemoScopeBackend`，僅產生模擬資料 | `PythonScopeBackend` 透過 JSON Lines 呼叫共用 Python bridge；F5 用 source bridge，安裝版用隨 VSIX 封裝的 Windows x64 EXE；Demo backend 保留；Agent 可讀取狀態、量測、設定，並在每次確認後套用通道刻度／時基 |
 | 硬體連線生命週期 | 舊 Tkinter UI 直接操作實體 VISA 儀器 | 歷史 UI 透過 Python 服務操作儀器；Extension 尚未連實體硬體 | bridge 在 Extension 工作階段期間啟動；服務目前仍為每次操作分別開啟和關閉 VISA 連線 |
 | 設定值格式 | 舊 Tkinter UI 原生處理 | Demo 使用數值資料 | 將儀器回傳的 `+1.00E+00` 等 SCPI 數字正規化，避免 HTML number input 清空欄位 |
