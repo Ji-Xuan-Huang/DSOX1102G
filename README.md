@@ -256,3 +256,11 @@ Extension Dashboard 和 VS Code Agent 共用同一個 backend；`e2503b0` 完善
 - `0.1.5` VSIX 封裝內容包含 Agent 設定寫入工具和 Waveform Pop Out／Dock；工具程式已通過 TypeScript 編譯。Agent 設定寫入尚待 F5 Chat/Agent 與實機驗證；需逐次檢查 VS Code 確認提示，並在寫入後讀回確認儀器設定。
 - 尚未在沒有 repo／`.venv` 的另一台電腦完成安裝與實機驗證；bundled EXE 仍依賴該電腦的 VISA runtime。
 - `e2503b0` 已提交 `requirements-build.txt`、PyInstaller bridge 建置腳本、VSIX 打包相依套件及 Activity Bar 實作；VSIX 和建置產物維持為未追蹤的本機產物。
+
+## DSOX1102G SCPI 文件
+
+DSOX1102G 的 Programmer Guide 與 SCPI 命令文件已整理在 [`docs/scpi/`](docs/scpi/README.md)：
+
+- [功能導覽](docs/scpi/DSOX1102G_SCPI_Function_Guide.md)：依操作功能分類，方便快速查找。
+- [完整 SCPI 命令參考](docs/scpi/DSOX1102G_SCPI_Commands.md)：命令語法、參數與回傳資訊，適合 Agent 查詢。
+- [原始 Programmer Guide PDF](docs/scpi/9018-07554.pdf)
