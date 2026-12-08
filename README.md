@@ -107,7 +107,7 @@ VS Code Chat/Agent
        └─ Extension Host → Python bridge → ScopeApplication → ScopeService → 示波器
 ```
 
-F5 開發模式由 Extension Host 啟動設定的 Python interpreter 和原始 bridge；已安裝的 Windows x64 VSIX 則啟動隨套件附上的 PyInstaller onedir `.exe`。兩種 bridge 均以標準輸入／輸出的一行一筆 JSON request/response 呼叫共用的 `ScopeApplication`。Demo backend 仍可透過 `dsox1102g.connectionMode` 切換；預設模式為 VISA。Agent 工具需先在 Dashboard 選取 VISA backend 和資源，工具呼叫時會重新確認 backend/resource 仍存在。讀取工具不改變儀器；設定寫入工具只接受目前 Dashboard 選取的 VISA resource，並在每次呼叫前顯示通道、數值與資源的 VS Code 確認提示，未指定的設定維持原值。Waveform Pop Out 使用第二個 WebviewPanel 顯示圖表；擷取仍由 Dashboard 的單一 backend 執行，資料由 Extension Host 同步至獨立面板，Dock 或關閉面板即可返回 Dashboard。Capture screen 透過 `:DISPlay:DATA? PNG, COLor` 讀取實體螢幕的 IEEE binary block，經 bridge 傳回後由 Extension Host 解碼並儲存到使用者選定的 PNG 路徑。
+F5 開發模式由 Extension Host 啟動設定的 Python interpreter 和原始 bridge；已安裝的 Windows x64 VSIX 則啟動隨套件附上的 PyInstaller onedir `.exe`。兩種 bridge 均以標準輸入／輸出的一行一筆 JSON request/response 呼叫共用的 `ScopeApplication`。Demo backend 仍可透過 `dsox1102g.connectionMode` 切換；預設模式為 VISA。Agent 工具需先在 Dashboard 選取 VISA backend 和資源，工具呼叫時會重新確認 backend/resource 仍存在。讀取工具不改變儀器；設定寫入工具只接受目前 Dashboard 選取的 VISA resource，並在每次呼叫前顯示通道、數值與資源的 VS Code 確認提示，未指定的設定維持原值。Waveform Pop Out 使用第二個 WebviewPanel 顯示圖表；擷取仍由 Dashboard 的單一 backend 執行，資料由 Extension Host 同步至獨立面板，Dock 或關閉面板即可返回 Dashboard。Capture screen 讀取並暫時關閉 `:HARDcopy:INKSaver`，以 `:DISPlay:DATA? PNG, COLor` 取得實體螢幕的 IEEE binary block，再還原原設定；影像經 bridge 傳回後由 Extension Host 解碼並儲存到使用者選定的 PNG 路徑。
 
 ## 專案目錄結構與 F5 開發
 

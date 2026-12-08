@@ -43,12 +43,15 @@ implemented behavior.
 ### Screen capture
 
 **Capture screen** is beside **Save CSV** in the Waveform toolbar. On a physical
-VISA instrument, the extension asks for a local PNG path, queries
-`:DISPlay:DATA? PNG, COLor`, reads the IEEE definite-length binary block, and
-saves the decoded PNG. Cancelling the save dialog sends no SCPI command. This
-captures the physical instrument display; **Save CSV** exports fetched sample
-data, and the Webview plot is a separate rendering. Demo mode reports that no
-physical instrument display is available.
+VISA instrument, the extension asks for a local PNG path, reads the current
+`:HARDcopy:INKSaver?` setting, temporarily sends `:HARDcopy:INKSaver OFF`, then
+queries `:DISPlay:DATA? PNG, COLor` and reads the IEEE definite-length binary
+block. It restores the previous Ink Saver setting before saving the decoded PNG.
+This keeps the captured graticule background consistent with the black display
+without changing the instrument's persistent setting. Cancelling the save
+dialog sends no SCPI command. **Save CSV** exports fetched sample data, and the
+Webview plot is a separate rendering. Demo mode reports that no physical
+instrument display is available.
 
 ### Trigger command coverage
 

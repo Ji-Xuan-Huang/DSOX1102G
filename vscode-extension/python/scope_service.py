@@ -329,15 +329,36 @@ class ScopeService:
 
     def capture_screen(self, backend: str, resource: str) -> ScreenCapture:
         def operation(instrument: VisaInstrument) -> ScreenCapture:
-            image_bytes = instrument.query_binary_values(
-                ":DISPlay:DATA? PNG, COLor",
-                datatype="B",
-                container=list,
-                header_fmt="ieee",
+            previous_ink_saver = (
+                instrument.query(":HARDcopy:INKSaver?").strip().upper()
             )
-            if not image_bytes:
-                raise ValueError("The oscilloscope returned an empty screen image.")
-            return ScreenCapture(b64encode(bytes(image_bytes)).decode("ascii"))
+            if previous_ink_saver not in ("0", "1", "OFF", "ON"):
+                raise ValueError(
+                    "The oscilloscope returned an invalid Ink Saver setting: "
+                    f"{previous_ink_saver}."
+                )
+            restore_ink_saver = (
+                "ON" if previous_ink_saver in ("1", "ON") else "OFF"
+            )
+            try:
+                instrument.write(":HARDcopy:INKSaver OFF")
+                image_bytes = instrument.query_binary_values(
+                    ":DISPlay:DATA? PNG, COLor",
+                    datatype="B",
+                    container=list,
+                    header_fmt="ieee",
+                )
+                if not image_bytes:
+                    raise ValueError(
+                        "The oscilloscope returned an empty screen image."
+                    )
+                return ScreenCapture(
+                    b64encode(bytes(image_bytes)).decode("ascii")
+                )
+            finally:
+                instrument.write(
+                    f":HARDcopy:INKSaver {restore_ink_saver}"
+                )
 
         return self.run_with_instrument(backend, resource, operation)
 
