@@ -9,6 +9,7 @@ from scope_service import (
     ScopeService,
     ScopeSettings,
     ScopeStatus,
+    TriggerSettings,
     VisaResources,
     WaveformData,
 )
@@ -22,6 +23,19 @@ class ScopeServicePort(Protocol):
         ...
 
     def read_status(self, backend: str, resource: str) -> ScopeStatus:
+        ...
+
+    def set_acquisition_state(
+        self, backend: str, resource: str, action: str
+    ) -> None:
+        ...
+
+    def read_trigger_settings(self, backend: str, resource: str) -> TriggerSettings:
+        ...
+
+    def apply_trigger_settings(
+        self, backend: str, resource: str, source: str, slope: str, level: float
+    ) -> TriggerSettings:
         ...
 
     def read_measurements(
@@ -80,6 +94,35 @@ class ScopeApplication:
 
     def read_status(self, backend: str, resource: str) -> ScopeStatus:
         return self.scope_service.read_status(backend, resource)
+
+    def set_acquisition_state(
+        self, backend: str, resource: str, action: str
+    ) -> None:
+        if action not in ("run", "stop", "single"):
+            raise ValueError("Acquisition action must be run, stop, or single.")
+        self.scope_service.set_acquisition_state(backend, resource, action)
+
+    def read_trigger_settings(
+        self, backend: str, resource: str
+    ) -> TriggerSettings:
+        return self.scope_service.read_trigger_settings(backend, resource)
+
+    def apply_trigger_settings(
+        self,
+        backend: str,
+        resource: str,
+        source: str,
+        slope: str,
+        level: float,
+    ) -> TriggerSettings:
+        self._validate_channel(source)
+        if slope not in ("positive", "negative"):
+            raise ValueError("Trigger slope must be positive or negative.")
+        if not math.isfinite(level):
+            raise ValueError("Trigger level must be a finite number.")
+        return self.scope_service.apply_trigger_settings(
+            backend, resource, source, slope, level
+        )
 
     @staticmethod
     def format_measurement(value: str, unit: str) -> str:

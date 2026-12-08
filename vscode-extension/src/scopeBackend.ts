@@ -30,6 +30,13 @@ export interface AppliedSettings {
   instrumentError: string;
 }
 
+export interface TriggerSettings {
+  mode: string;
+  source: Channel;
+  slope: "positive" | "negative";
+  level: string;
+}
+
 export interface ChannelWaveform {
   times: number[];
   volts: number[];
@@ -43,6 +50,8 @@ export interface WaveformData {
   timePosition: number;
 }
 
+export type AcquisitionAction = "run" | "stop" | "single";
+
 export interface ScopeBackend {
   readonly label: string;
   readonly mode: "demo" | "visa";
@@ -51,6 +60,19 @@ export interface ScopeBackend {
   listBackends(): Promise<string[]>;
   listResources(backend: string): Promise<ScopeResource[]>;
   readStatus(backend: string, resource: string): Promise<ScopeStatus>;
+  setAcquisitionState(
+    backend: string,
+    resource: string,
+    action: AcquisitionAction,
+  ): Promise<void>;
+  readTriggerSettings(backend: string, resource: string): Promise<TriggerSettings>;
+  applyTriggerSettings(
+    backend: string,
+    resource: string,
+    source: Channel,
+    slope: "positive" | "negative",
+    level: number,
+  ): Promise<TriggerSettings>;
   readMeasurements(
     backend: string,
     resource: string,

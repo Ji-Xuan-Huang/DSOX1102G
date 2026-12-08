@@ -10,6 +10,7 @@ import type {
   ScopeResource,
   ScopeSettings,
   ScopeStatus,
+  TriggerSettings,
   WaveformData,
 } from "./scopeBackend";
 
@@ -79,6 +80,42 @@ export class PythonScopeBackend implements ScopeBackend {
       timebaseScale: asString(data.timebase_scale, "timebase scale"),
       instrumentError: asString(data.instrument_error, "instrument error"),
     };
+  }
+
+  async setAcquisitionState(
+    backend: string,
+    resource: string,
+    action: "run" | "stop" | "single",
+  ): Promise<void> {
+    await this.request("set_acquisition_state", { backend, resource, action });
+  }
+
+  async readTriggerSettings(backend: string, resource: string): Promise<TriggerSettings> {
+    const data = asRecord(
+      await this.request("read_trigger_settings", { backend, resource }),
+      "trigger settings",
+    );
+    return parseTriggerSettings(data);
+  }
+
+  async applyTriggerSettings(
+    backend: string,
+    resource: string,
+    source: Channel,
+    slope: "positive" | "negative",
+    level: number,
+  ): Promise<TriggerSettings> {
+    const data = asRecord(
+      await this.request("apply_trigger_settings", {
+        backend,
+        resource,
+        source,
+        slope,
+        level,
+      }),
+      "applied trigger settings",
+    );
+    return parseTriggerSettings(data);
   }
 
   async readMeasurements(
@@ -387,6 +424,20 @@ function asNumberArray(value: unknown, label: string): number[] {
     throw new Error(`VISA bridge returned invalid ${label}.`);
   }
   return value;
+}
+
+function parseTriggerSettings(data: Record<string, unknown>): TriggerSettings {
+  const source = asString(data.source, "trigger source");
+  const slope = asString(data.slope, "trigger slope").toUpperCase();
+  if ((source !== "1" && source !== "2") || (slope !== "POS" && slope !== "NEG")) {
+    throw new Error("VISA bridge returned unsupported edge trigger settings.");
+  }
+  return {
+    mode: asString(data.mode, "trigger mode"),
+    source,
+    slope: slope === "POS" ? "positive" : "negative",
+    level: asString(data.level, "trigger level"),
+  };
 }
 
 function toError(error: unknown): Error {

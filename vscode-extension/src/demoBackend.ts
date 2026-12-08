@@ -7,6 +7,7 @@ import type {
   ScopeResource,
   ScopeSettings,
   ScopeStatus,
+  TriggerSettings,
   WaveformData,
 } from "./scopeBackend";
 
@@ -27,6 +28,12 @@ export class DemoScopeBackend implements ScopeBackend {
   };
 
   private timebaseScale = 0.0001;
+  private trigger: TriggerSettings = {
+    mode: "EDGE",
+    source: "1",
+    slope: "positive",
+    level: "0",
+  };
 
   async listBackends(): Promise<string[]> {
     return [this.backend];
@@ -47,6 +54,38 @@ export class DemoScopeBackend implements ScopeBackend {
       timebaseScale: this.timebaseScale.toExponential(2),
       instrumentError: '0,"No error (simulated)"',
     };
+  }
+
+  async setAcquisitionState(
+    backend: string,
+    resource: string,
+    action: "run" | "stop" | "single",
+  ): Promise<void> {
+    this.assertBackend(backend);
+    this.assertResource(resource);
+  }
+
+  async readTriggerSettings(backend: string, resource: string): Promise<TriggerSettings> {
+    this.assertBackend(backend);
+    this.assertResource(resource);
+    return { ...this.trigger };
+  }
+
+  async applyTriggerSettings(
+    backend: string,
+    resource: string,
+    source: Channel,
+    slope: "positive" | "negative",
+    level: number,
+  ): Promise<TriggerSettings> {
+    this.assertBackend(backend);
+    this.assertResource(resource);
+    this.assertChannel(source);
+    if (!Number.isFinite(level)) {
+      throw new Error("Trigger level must be a finite number.");
+    }
+    this.trigger = { mode: "EDGE", source, slope, level: String(level) };
+    return { ...this.trigger };
   }
 
   async readMeasurements(

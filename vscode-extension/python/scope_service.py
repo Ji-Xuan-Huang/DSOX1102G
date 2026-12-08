@@ -50,6 +50,14 @@ class ScopeSettings:
 
 
 @dataclass(frozen=True)
+class TriggerSettings:
+    mode: str
+    source: str
+    slope: str
+    level: str
+
+
+@dataclass(frozen=True)
 class AppliedScopeSettings:
     settings: ScopeSettings
     instrument_error: str
@@ -89,6 +97,74 @@ def read_scope_status(instrument: VisaInstrument) -> ScopeStatus:
 
 
 class ScopeService:
+    def read_trigger_settings(
+        self, backend: str, resource: str
+    ) -> TriggerSettings:
+        def operation(instrument: VisaInstrument) -> TriggerSettings:
+            mode = instrument.query(":TRIGger:MODE?").strip().upper()
+            source = instrument.query(":TRIGger:EDGE:SOURce?").strip().upper()
+            if source not in ("CHAN1", "CHAN2"):
+                raise ValueError(
+                    f"Unsupported edge trigger source '{source}'; select CH1 or CH2."
+                )
+            slope = instrument.query(":TRIGger:EDGE:SLOPe?").strip().upper()
+            if slope not in ("POS", "NEG"):
+                raise ValueError(
+                    f"Unsupported edge trigger slope '{slope}'; select rising or falling."
+                )
+            channel = source[-1]
+            level = instrument.query(
+                f":TRIGger:EDGE:LEVel? CHANnel{channel}"
+            ).strip()
+            return TriggerSettings(mode, channel, slope, level)
+
+        return self.run_with_instrument(backend, resource, operation)
+
+    def apply_trigger_settings(
+        self,
+        backend: str,
+        resource: str,
+        source: str,
+        slope: str,
+        level: float,
+    ) -> TriggerSettings:
+        def operation(instrument: VisaInstrument) -> TriggerSettings:
+            instrument.write(":TRIGger:MODE EDGE")
+            instrument.write(f":TRIGger:EDGE:SOURce CHANnel{source}")
+            instrument.write(
+                f":TRIGger:EDGE:SLOPe {'POSitive' if slope == 'positive' else 'NEGative'}"
+            )
+            instrument.write(f":TRIGger:EDGE:LEVel {level:.12g}")
+            mode = instrument.query(":TRIGger:MODE?").strip().upper()
+            actual_source = instrument.query(":TRIGger:EDGE:SOURce?").strip().upper()
+            actual_slope = instrument.query(":TRIGger:EDGE:SLOPe?").strip().upper()
+            actual_level = instrument.query(
+                f":TRIGger:EDGE:LEVel? CHANnel{source}"
+            ).strip()
+            if actual_source not in ("CHAN1", "CHAN2") or actual_slope not in ("POS", "NEG"):
+                raise ValueError("The instrument returned unsupported trigger settings.")
+            return TriggerSettings(mode, actual_source[-1], actual_slope, actual_level)
+
+        return self.run_with_instrument(backend, resource, operation)
+
+    def set_acquisition_state(
+        self, backend: str, resource: str, action: str
+    ) -> None:
+        commands = {
+            "run": ":RUN",
+            "stop": ":STOP",
+            "single": ":SINGle",
+        }
+        try:
+            command = commands[action]
+        except KeyError as error:
+            raise ValueError("Acquisition action must be run, stop, or single.") from error
+        self.run_with_instrument(
+            backend,
+            resource,
+            lambda instrument: instrument.write(command),
+        )
+
     def list_backends(self) -> list[str]:
         return list_backends()
 

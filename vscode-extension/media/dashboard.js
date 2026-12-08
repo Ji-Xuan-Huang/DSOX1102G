@@ -6,6 +6,7 @@
     backend: "",
     mode: "visa",
     busy: false,
+    acquisitionState: "unknown",
     waveform: null,
     waveformPoppedOut: false,
     liveTimer: null,
@@ -100,6 +101,8 @@
       "apply-settings",
       "fetch-waveform",
       "toggle-live",
+      "read-trigger",
+      "apply-trigger",
     ].forEach((id) => {
       byId(id).disabled = disabled;
     });
@@ -114,11 +117,30 @@
       "channel-scale",
       "timebase-scale",
       "waveform-channel",
+      "trigger-source",
+      "trigger-slope",
+      "trigger-level",
       "resource-select",
     ].forEach((id) => {
       byId(id).disabled = state.busy;
     });
     backendSelect.disabled = state.busy || backendSelect.options.length === 0;
+    updateAcquisitionControls();
+  }
+
+  function updateAcquisitionControls() {
+    const unavailable = state.busy || !selectedResource() || !state.backend;
+    byId("acq-run").disabled = unavailable || state.acquisitionState === "running";
+    byId("acq-stop").disabled = unavailable || state.acquisitionState === "stopped";
+    byId("acq-single").disabled = unavailable;
+    byId("acquisition-state").textContent = {
+      unknown: "Acquisition state unknown",
+      running: "Run command sent",
+      stopped: "Stop command sent",
+      single: "Single command sent",
+    }[state.acquisitionState];
+    byId("acquisition-indicator").classList.toggle("unknown", state.acquisitionState === "unknown");
+    byId("acquisition-indicator").classList.toggle("single", state.acquisitionState === "single");
   }
 
   async function runAction(label, operation) {
@@ -225,6 +247,8 @@
     }
     byId("status-ch1").textContent = formatScale(result.channel1Scale);
     byId("status-ch2").textContent = formatScale(result.channel2Scale);
+    byId("channel-preview-ch1").textContent = `${formatScale(result.channel1Scale)} V/div`;
+    byId("channel-preview-ch2").textContent = `${formatScale(result.channel2Scale)} V/div`;
     byId("status-timebase").textContent = formatScale(result.timebaseScale);
     byId("status-idn").textContent = result.instrumentId;
     byId("status-idn").classList.remove("muted");
@@ -234,6 +258,87 @@
       !result.instrumentError.startsWith("0,"),
     );
     setStatus(`Status read · ${dataOrigin()}`);
+  }
+
+  async function setAcquisitionState(action) {
+    const labels = { run: "Starting acquisition", stop: "Stopping acquisition", single: "Sending single command" };
+    const backend = state.backend;
+    const result = await runAction(labels[action], () =>
+      request("setAcquisitionState", {
+        backend,
+        resource: selectedResource(),
+        action,
+      }),
+    );
+    if (result === undefined) {
+      return;
+    }
+    state.acquisitionState = action === "run" ? "running" : action === "stop" ? "stopped" : "single";
+    updateAcquisitionControls();
+    const actionLabel = action === "run" ? "Run" : action === "stop" ? "Stop" : "Single";
+    setStatus(`${actionLabel} command sent · ${dataOrigin()}`);
+  }
+
+  async function readTriggerSettings() {
+    const backend = state.backend;
+    const result = await runAction("Reading trigger settings", () =>
+      request("readTriggerSettings", { backend, resource: selectedResource() }),
+    );
+    if (!result) return;
+    byId("trigger-source").value = result.source;
+    byId("trigger-slope").value = result.slope;
+    byId("trigger-level").value = result.level;
+    setStatus(`Trigger settings read · ${result.mode} · ${dataOrigin()}`);
+  }
+
+  function confirmTriggerChange() {
+    const dialog = byId("settings-confirm");
+    byId("confirmation-text").textContent =
+      `Set edge trigger to CH${byId("trigger-source").value}, ` +
+      `${byId("trigger-slope").selectedOptions[0].textContent.toLowerCase()} edge, ` +
+      `${byId("trigger-level").value} V?`;
+    dialog.querySelector("h2").textContent = "Apply trigger settings?";
+    byId("confirm-settings").textContent = "Apply trigger";
+    return new Promise((resolve) => {
+      const onClose = () => {
+        dialog.removeEventListener("close", onClose);
+        dialog.querySelector("h2").textContent = "Apply oscilloscope settings?";
+        byId("confirm-settings").textContent = "Apply settings";
+        resolve(dialog.returnValue === "confirm");
+      };
+      dialog.addEventListener("close", onClose);
+      dialog.showModal();
+    });
+  }
+
+  async function applyTriggerSettings() {
+    const levelText = byId("trigger-level").value.trim();
+    const level = Number(levelText);
+    if (!levelText || !Number.isFinite(level)) {
+      showToast("Trigger level must be a finite number.", true);
+      return;
+    }
+    if (!(await confirmTriggerChange())) {
+      setStatus("Trigger change cancelled");
+      return;
+    }
+    const backend = state.backend;
+    const source = byId("trigger-source").value;
+    const slope = byId("trigger-slope").value;
+    const result = await runAction("Applying trigger settings", () =>
+      request("applyTriggerSettings", {
+        backend,
+        resource: selectedResource(),
+        source,
+        slope,
+        level,
+      }),
+    );
+    if (!result) return;
+    byId("trigger-source").value = result.source;
+    byId("trigger-slope").value = result.slope;
+    byId("trigger-level").value = result.level;
+    setStatus(`Edge trigger applied · CH${result.source} · ${dataOrigin()}`);
   }
 
   async function readMeasurements() {
@@ -276,6 +381,8 @@
     const timebaseScale = normalizeScale(result.timebaseScale, "timebase scale");
     byId("channel-scale").value = channelScale;
     byId("timebase-scale").value = timebaseScale;
+    byId("status-timebase").textContent = formatScale(timebaseScale);
+    byId(`channel-preview-ch${channel}`).textContent = `${formatScale(channelScale)} V/div`;
     setStatus(`Settings read · CH${channel} · ${dataOrigin()}`);
   }
 
@@ -342,6 +449,8 @@
     );
     byId("channel-scale").value = channelScale;
     byId("timebase-scale").value = timebaseScale;
+    byId(`channel-preview-ch${change.channel}`).textContent = `${formatScale(channelScale)} V/div`;
+    byId("status-timebase").textContent = formatScale(timebaseScale);
     setStatus(`Settings applied · CH${change.channel} · ${dataOrigin()}`);
     if (!result.instrumentError.startsWith("0,")) {
       showToast(`Instrument reported: ${result.instrumentError}`, true);
@@ -472,6 +581,11 @@
   });
   byId("refresh-resources").addEventListener("click", refreshResources);
   byId("read-status").addEventListener("click", readStatus);
+  byId("acq-run").addEventListener("click", () => setAcquisitionState("run"));
+  byId("acq-stop").addEventListener("click", () => setAcquisitionState("stop"));
+  byId("acq-single").addEventListener("click", () => setAcquisitionState("single"));
+  byId("read-trigger").addEventListener("click", readTriggerSettings);
+  byId("apply-trigger").addEventListener("click", applyTriggerSettings);
   byId("read-measurements").addEventListener("click", readMeasurements);
   byId("read-settings").addEventListener("click", readSettings);
   byId("apply-settings").addEventListener("click", applySettings);
@@ -481,6 +595,7 @@
   byId("save-waveform").addEventListener("click", saveWaveform);
   resourceSelect.addEventListener("change", () => {
     state.resource = resourceSelect.value;
+    state.acquisitionState = "unknown";
     updateControls();
     syncActiveInstrument().catch((error) => {
       const message = error instanceof Error ? error.message : String(error);
@@ -490,6 +605,7 @@
   backendSelect.addEventListener("change", () => {
     state.backend = backendSelect.value;
     state.resource = "";
+    state.acquisitionState = "unknown";
     refreshResources();
   });
   window.addEventListener("resize", drawWaveform);
@@ -542,5 +658,6 @@
   }
 
   updateControls();
+  drawWaveform();
   initialize();
 })();

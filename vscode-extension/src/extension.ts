@@ -470,6 +470,26 @@ async function executeCommand(
         readString(payload, "backend"),
         readString(payload, "resource"),
       );
+    case "setAcquisitionState":
+      await backend.setAcquisitionState(
+        readString(payload, "backend"),
+        readString(payload, "resource"),
+        readAcquisitionAction(payload, "action"),
+      );
+      return { accepted: true };
+    case "readTriggerSettings":
+      return backend.readTriggerSettings(
+        readString(payload, "backend"),
+        readString(payload, "resource"),
+      );
+    case "applyTriggerSettings":
+      return backend.applyTriggerSettings(
+        readString(payload, "backend"),
+        readString(payload, "resource"),
+        readChannel(payload, "source"),
+        readTriggerSlope(payload, "slope"),
+        readFiniteNumber(payload, "level"),
+      );
     case "readMeasurements":
       return backend.readMeasurements(
         readString(payload, "backend"),
@@ -524,6 +544,39 @@ function readPositiveNumber(
     throw new Error(`${key} must be a positive finite number.`);
   }
   return parsed;
+}
+
+function readAcquisitionAction(
+  payload: Record<string, unknown>,
+  key: string,
+): "run" | "stop" | "single" {
+  const value = readString(payload, key);
+  if (value !== "run" && value !== "stop" && value !== "single") {
+    throw new Error("Acquisition action must be run, stop, or single.");
+  }
+  return value;
+}
+
+function readTriggerSlope(
+  payload: Record<string, unknown>,
+  key: string,
+): "positive" | "negative" {
+  const value = readString(payload, key);
+  if (value !== "positive" && value !== "negative") {
+    throw new Error("Trigger slope must be positive or negative.");
+  }
+  return value;
+}
+
+function readFiniteNumber(
+  payload: Record<string, unknown>,
+  key: string,
+): number {
+  const value = payload[key];
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    throw new Error(`Field '${key}' must be a finite number.`);
+  }
+  return value;
 }
 
 function readChannel(
@@ -698,113 +751,49 @@ function getDashboardHtml(
 <body>
   <main class="app-shell">
     <header class="topbar">
-      <div class="brand">
-        <div class="brand-mark" aria-hidden="true">S</div>
-        <div>
-          <div class="eyebrow">TEST &amp; MEASUREMENT</div>
-          <h1>Scope Tools <span class="model">DSOX1102G</span></h1>
-        </div>
-      </div>
-      <div class="mode-badge"><span class="mode-dot"></span><span id="mode-label">SIMULATED DEMO</span></div>
+      <div class="brand"><div class="brand-mark" aria-hidden="true">S</div><div><div class="eyebrow">TEST &amp; MEASUREMENT</div><h1>DSOX1102G <span class="model">OSCILLOSCOPE</span></h1></div></div>
+      <div class="header-session"><span class="mode-badge"><span class="mode-dot"></span><span id="mode-label">SIMULATED DEMO</span></span><span id="connection-status" class="connection-state"><span class="state-dot"></span>Connecting</span></div>
     </header>
-
-    <section class="connection-card" aria-label="Instrument connection">
-      <div class="connection-heading">
-        <div>
-          <div class="eyebrow">INSTRUMENT SESSION</div>
-          <h2>Connection</h2>
-        </div>
-        <span id="connection-status" class="connection-state"><span class="state-dot"></span>Connecting…</span>
-      </div>
-      <div class="connection-controls">
-        <label class="field">
-          <span>Backend</span>
-          <select id="backend-select">
-            <option value="">Loading…</option>
-          </select>
-        </label>
-        <label class="field resource-field">
-          <span>Instrument</span>
-          <select id="resource-select" aria-label="Instrument resource"></select>
-        </label>
-        <button id="refresh-resources" class="button secondary">Refresh</button>
-      </div>
-      <p id="connection-notice" class="demo-notice">Loading instrument backend…</p>
+    <section class="connection-bar" aria-label="Instrument connection">
+      <span class="connection-label">INSTRUMENT</span><label class="sr-only" for="backend-select">Backend</label><select id="backend-select" aria-label="VISA backend"><option value="">Loading</option></select>
+      <label class="sr-only" for="resource-select">Instrument resource</label><select id="resource-select" aria-label="Instrument resource"></select>
+      <button id="refresh-resources" class="button secondary icon-button" aria-label="Refresh resources" title="Refresh resources">&#8635;</button><span id="connection-notice" class="connection-notice">Loading instrument backend</span>
     </section>
-
-    <nav class="tabs" role="tablist" aria-label="Scope dashboard sections">
-      <button class="tab active" role="tab" aria-selected="true" data-tab="status">Overview</button>
-      <button class="tab" role="tab" aria-selected="false" data-tab="measurements">Measurements</button>
-      <button class="tab" role="tab" aria-selected="false" data-tab="settings">Settings</button>
-      <button class="tab" role="tab" aria-selected="false" data-tab="waveform">Waveform</button>
-    </nav>
-
-    <section id="panel-status" class="tab-panel" role="tabpanel">
-      <div class="section-heading">
-        <div><div class="eyebrow">LIVE INSTRUMENT SNAPSHOT</div><h2>Overview</h2></div>
-        <button id="read-status" class="button primary">Read status</button>
-      </div>
-      <div class="status-grid">
-        <article class="metric-card"><span class="metric-label">CH1 SCALE</span><strong id="status-ch1">—</strong><span class="metric-unit">V / div</span></article>
-        <article class="metric-card"><span class="metric-label">CH2 SCALE</span><strong id="status-ch2">—</strong><span class="metric-unit">V / div</span></article>
-        <article class="metric-card"><span class="metric-label">TIMEBASE</span><strong id="status-timebase">—</strong><span class="metric-unit">s / div</span></article>
-      </div>
-      <article class="detail-card">
-        <div class="detail-label">Instrument identity</div><div id="status-idn" class="detail-value muted">Read status to inspect the instrument.</div>
-        <div class="detail-divider"></div>
-        <div class="detail-label">Error queue</div><div id="status-error" class="detail-value muted">—</div>
-      </article>
+    <section class="transport-bar" aria-label="Acquisition controls">
+      <div class="transport-actions"><button id="acq-run" class="button run-button" type="button">&#9654; <span>Run</span></button><button id="acq-stop" class="button secondary" type="button">&#9632; <span>Stop</span></button><button id="acq-single" class="button secondary" type="button">&#9673; <span>Single</span></button></div>
+      <div class="transport-meta"><span id="acquisition-indicator" class="live-indicator unknown"></span><span id="acquisition-state">Acquisition state unknown</span><span class="meta-divider"></span><span>Timebase <strong id="status-timebase">&mdash;</strong> <small>s/div</small></span></div>
     </section>
-
-    <section id="panel-measurements" class="tab-panel" role="tabpanel" hidden>
-      <div class="section-heading">
-        <div><div class="eyebrow">AUTOMATIC MEASUREMENTS</div><h2>Measurements</h2></div>
-        <label class="compact-field"><span>Channel</span><select id="measurement-channel"><option value="1">CH1</option><option value="2">CH2</option></select></label>
-      </div>
-      <div class="measurement-grid">
-        <article class="metric-card accent-yellow"><span class="metric-label">PEAK-TO-PEAK</span><strong id="measurement-vpp">—</strong><span class="metric-unit">V</span></article>
-        <article class="metric-card accent-blue"><span class="metric-label">FREQUENCY</span><strong id="measurement-frequency">—</strong><span class="metric-unit">Hz</span></article>
-      </div>
-      <div class="action-row"><button id="read-measurements" class="button primary">Measure Vpp and frequency</button><span id="measurement-hint" class="muted">Select a backend and instrument to begin.</span></div>
-    </section>
-
-    <section id="panel-settings" class="tab-panel" role="tabpanel" hidden>
-      <div class="section-heading"><div><div class="eyebrow">HORIZONTAL &amp; VERTICAL SCALE</div><h2>Settings</h2></div></div>
-      <div class="settings-card">
-        <label class="field"><span>Channel</span><select id="settings-channel"><option value="1">CH1</option><option value="2">CH2</option></select></label>
-        <label class="field"><span>Channel scale <small>V / div</small></span><input id="channel-scale" type="number" min="0.000001" step="any" value="5"></label>
-        <label class="field"><span>Timebase scale <small>s / div</small></span><input id="timebase-scale" type="number" min="0.000001" step="any" value="0.0001"></label>
-        <div class="settings-actions">
-          <button id="read-settings" class="button secondary">Read current settings</button>
-          <button id="apply-settings" class="button primary">Apply settings</button>
-        </div>
-        <p id="settings-warning" class="warning-note"><span aria-hidden="true">!</span> Applying settings changes the selected instrument.</p>
-      </div>
-    </section>
-
-    <section id="panel-waveform" class="tab-panel" role="tabpanel" hidden>
-      <div class="section-heading">
-        <div><div class="eyebrow">ACQUISITION</div><h2>Waveform</h2></div>
-        <div class="wave-controls">
-          <label class="compact-field"><span>Channel</span><select id="waveform-channel"><option value="1">CH1</option><option value="2">CH2</option><option value="both">Both</option></select></label>
-          <button id="fetch-waveform" class="button primary">Fetch waveform</button>
-          <button id="toggle-live" class="button secondary">Start live</button>
-          <button id="save-waveform" class="button secondary" disabled>Save CSV</button>
-          <button id="waveform-view-toggle" class="button secondary" type="button">Pop Out</button>
-        </div>
-      </div>
-      <div id="waveform-popout-notice" class="plot-card waveform-popout-notice" hidden>
-        Waveform is open in another editor. Fetch and live updates are still controlled from this dashboard.
-      </div>
-      <div id="plot-card" class="plot-card">
-        <canvas id="waveform-canvas" aria-label="Oscilloscope waveform chart"></canvas>
-        <div class="plot-legend"><span><i class="legend-dot ch1"></i>CH1</span><span><i class="legend-dot ch2"></i>CH2</span><span id="waveform-info">No waveform loaded.</span></div>
-      </div>
-    </section>
-
-    <footer class="statusbar"><span id="status-message">Ready · simulated demo</span><span>DSOX1102G Scope Tools</span></footer>
-    <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
-  </main>
+    <main id="panel-waveform" class="workbench">
+      <section class="scope-main" aria-label="Waveform and measurements">
+        <article class="plot-card" id="plot-card">
+          <div class="plot-toolbar"><div><div class="eyebrow">LIVE SIGNAL VIEW</div><h2>Waveform</h2></div><div class="wave-controls">
+            <label class="compact-field"><span>Display</span><select id="waveform-channel"><option value="1">CH1</option><option value="2">CH2</option><option value="both">Both</option></select></label>
+            <button id="fetch-waveform" class="button primary">Fetch</button><button id="toggle-live" class="button secondary">Start live</button><button id="save-waveform" class="button secondary" disabled>Save CSV</button><button id="waveform-view-toggle" class="button secondary" type="button">Pop Out</button>
+          </div></div>
+          <canvas id="waveform-canvas" aria-label="Oscilloscope waveform chart"></canvas>
+          <div class="plot-legend"><span><i class="legend-dot ch1"></i>CH1</span><span><i class="legend-dot ch2"></i>CH2</span><span id="waveform-info">No waveform loaded.</span></div>
+        </article>
+        <div id="waveform-popout-notice" class="plot-card waveform-popout-notice" hidden>Waveform is open in another editor. Fetch and live updates are still controlled from this dashboard.</div>
+        <section class="measurement-dock" aria-label="Measurements">
+          <div class="dock-heading"><div><div class="eyebrow">AUTOMATIC MEASUREMENTS</div><h2>Measurements</h2></div><div class="measurement-actions"><label class="compact-field"><span>Source</span><select id="measurement-channel"><option value="1">CH1</option><option value="2">CH2</option></select></label><button id="read-measurements" class="button secondary">Read measurements</button></div></div>
+          <div class="measurement-grid"><article class="measure-tile accent-yellow"><span class="metric-label">PEAK-TO-PEAK</span><strong id="measurement-vpp">&mdash;</strong><span class="metric-unit">V</span></article><article class="measure-tile accent-blue"><span class="metric-label">FREQUENCY</span><strong id="measurement-frequency">&mdash;</strong><span class="metric-unit">Hz</span></article><article class="measure-tile preview-tile"><span class="metric-label">PERIOD</span><strong>&mdash;</strong><span class="metric-unit">s &middot; planned</span></article><article class="measure-tile preview-tile"><span class="metric-label">RMS</span><strong>&mdash;</strong><span class="metric-unit">V &middot; planned</span></article></div>
+          <p id="measurement-hint" class="dock-hint">Select a channel and read the available measurements.</p>
+        </section>
+        <details class="instrument-details"><summary>Instrument status and diagnostics</summary><div class="diagnostic-content"><button id="read-status" class="button secondary">Read status</button><div class="diagnostic-grid">
+          <div><span class="detail-label">CH1 scale</span><strong id="status-ch1">&mdash;</strong><small>V/div</small></div><div><span class="detail-label">CH2 scale</span><strong id="status-ch2">&mdash;</strong><small>V/div</small></div><div><span class="detail-label">Identity</span><strong id="status-idn">Read status to inspect the instrument.</strong></div><div><span class="detail-label">Error queue</span><strong id="status-error">&mdash;</strong></div>
+        </div></div></details>
+      </section>
+      <aside class="control-rail" aria-label="Scope controls">
+        <section class="rail-panel channel-panel"><div class="rail-heading"><div><div class="eyebrow">INPUTS</div><h2>Channels</h2></div><span class="preview-tag">PREVIEW</span></div>
+          <article class="channel-card ch1-card"><div class="channel-heading"><span class="channel-swatch ch1-swatch"></span><strong>CH1</strong><label class="switch-preview"><input type="checkbox" checked disabled aria-label="CH1 display preview"><span></span></label></div><div class="channel-summary"><span>Vertical scale</span><strong id="channel-preview-ch1">&mdash; V/div</strong></div><div class="channel-fields"><label>Coupling<select disabled><option>DC</option></select></label><label>Probe<select disabled><option>1&times;</option><option>10&times;</option></select></label></div></article>
+          <article class="channel-card ch2-card"><div class="channel-heading"><span class="channel-swatch ch2-swatch"></span><strong>CH2</strong><label class="switch-preview"><input type="checkbox" checked disabled aria-label="CH2 display preview"><span></span></label></div><div class="channel-summary"><span>Vertical scale</span><strong id="channel-preview-ch2">&mdash; V/div</strong></div><div class="channel-fields"><label>Coupling<select disabled><option>DC</option></select></label><label>Probe<select disabled><option>1&times;</option><option>10&times;</option></select></label></div></article>
+          <div class="scale-editor"><div class="subheading">Scale controls <span>Available now</span></div><label class="field"><span>Channel</span><select id="settings-channel"><option value="1">CH1</option><option value="2">CH2</option></select></label><label class="field"><span>Vertical scale <small>V/div</small></span><input id="channel-scale" type="number" min="0.000001" step="any" value="5"></label><label class="field"><span>Horizontal scale <small>s/div</small></span><input id="timebase-scale" type="number" min="0.000001" step="any" value="0.0001"></label><div class="scale-actions"><button id="read-settings" class="button secondary">Read</button><button id="apply-settings" class="button primary">Apply</button></div><p id="settings-warning" class="warning-note">Applying scale changes the selected instrument.</p></div>
+        </section>
+        <section class="rail-panel"><div class="rail-heading"><div><div class="eyebrow">EDGE TRIGGER</div><h2>Trigger</h2></div></div><div class="field-row"><label class="field"><span>Source</span><select id="trigger-source"><option value="1">CH1</option><option value="2">CH2</option></select></label><label class="field"><span>Slope</span><select id="trigger-slope"><option value="positive">Rising</option><option value="negative">Falling</option></select></label></div><label class="field"><span>Level <small>V</small></span><input id="trigger-level" type="number" step="any" value="0"></label><div class="trigger-actions"><button id="read-trigger" class="button secondary">Read</button><button id="apply-trigger" class="button primary">Apply trigger</button></div><p class="rail-note">Applying these settings selects edge trigger mode on the instrument.</p></section>
+        <section class="rail-panel acquire-panel"><div class="rail-heading"><div><div class="eyebrow">SAMPLE PROCESSING</div><h2>Acquire</h2></div><span class="preview-tag">PLANNED</span></div><label class="field"><span>Acquisition type</span><select disabled><option>Normal</option><option>Average</option><option>Peak detect</option></select></label><label class="field"><span>Average count</span><select disabled><option>16</option><option>32</option><option>64</option></select></label><p class="rail-note">Average count becomes available when Average is selected.</p></section>
+      </aside>
+    </main>
+    <footer class="statusbar"><span id="status-message">Ready &middot; simulated demo</span><span>DSOX1102G Scope Tools</span></footer>
 
   <dialog id="settings-confirm">
     <form method="dialog" class="confirm-content">

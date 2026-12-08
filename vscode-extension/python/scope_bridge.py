@@ -46,6 +46,25 @@ def _execute(
             _read_string(payload, "backend"),
             _read_string(payload, "resource"),
         )
+    if command == "set_acquisition_state":
+        return application.set_acquisition_state(
+            _read_string(payload, "backend"),
+            _read_string(payload, "resource"),
+            _read_string(payload, "action"),
+        )
+    if command == "read_trigger_settings":
+        return application.read_trigger_settings(
+            _read_string(payload, "backend"),
+            _read_string(payload, "resource"),
+        )
+    if command == "apply_trigger_settings":
+        return application.apply_trigger_settings(
+            _read_string(payload, "backend"),
+            _read_string(payload, "resource"),
+            _read_string(payload, "source"),
+            _read_string(payload, "slope"),
+            _read_number(payload, "level"),
+        )
     if command == "read_measurements":
         return application.read_measurements(
             _read_string(payload, "backend"),
@@ -96,6 +115,13 @@ def _read_number_text(payload: dict[str, object], key: str) -> str:
     if isinstance(value, bool) or not isinstance(value, (str, int, float)):
         raise ValueError(f"Missing or invalid '{key}'.")
     return str(value)
+
+
+def _read_number(payload: dict[str, object], key: str) -> float:
+    value = payload.get(key)
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError(f"Missing or invalid '{key}'.")
+    return float(value)
 
 
 def _to_json_data(value: object) -> object:
